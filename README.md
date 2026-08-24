@@ -12,8 +12,6 @@ A production-grade, high-throughput entertainment seat reservation platform feat
 ## 🌐 Live Production Deployments
 
 - 🖥️ **Live Web Application (Frontend)**: [https://ticket-vault-web-swart.vercel.app](https://ticket-vault-web-swart.vercel.app)
-- ⚙️ **Live Backend API (Render)**: [https://ticket-vault-api.onrender.com](https://ticket-vault-api.onrender.com)
-- 🩺 **API Health Check**: [https://ticket-vault-api.onrender.com/api/health](https://ticket-vault-api.onrender.com/api/health)
 
 ---
 
