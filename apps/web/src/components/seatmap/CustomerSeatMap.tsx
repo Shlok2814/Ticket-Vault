@@ -1,0 +1,710 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ShowSeatMapDto,
+  ShowLiveSeatDto,
+  CustomerSeatStatus,
+  SeatHoldResult,
+  SeatHoldPayload,
+  SeatReleasePayload,
+  SeatBookedPayload,
+  WaitlistUpdatePayload,
+  WaitlistOfferPayload,
+  WaitlistEntryDto,
+  SeatCategory,
+  BookingDto
+} from '@ticket-booking/shared';
+import { apiClient } from '../../services/api-client';
+import { createShowsSocket } from '../../services/socket';
+import { useAuth } from '../../context/AuthContext';
+import { CheckoutPage } from '../checkout/CheckoutPage';
+import { BookingConfirmation } from '../checkout/BookingConfirmation';
+import { JoinWaitlistModal } from '../waitlist/JoinWaitlistModal';
+import { WaitlistStatusCard } from '../waitlist/WaitlistStatusCard';
+import { BestSeatsFinder } from './BestSeatsFinder';
+import { SkeletonSeatMap } from '../common/Skeleton';
+
+const seatmapCache = new Map<string, ShowSeatMapDto>();
+
+interface CustomerSeatMapProps {
+  showId: string;
+  onBack: () => void;
+}
+
+export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack }) => {
+  const { user } = useAuth();
+  const [seatMapData, setSeatMapData] = useState<ShowSeatMapDto | null>(() => {
+    const mem = seatmapCache.get(showId);
+    if (mem) return mem;
+    try {
+      const stored = sessionStorage.getItem(`ticketvault_seatmap_${showId}`);
+      if (stored) return JSON.parse(stored);
+    } catch {}
+    return null;
+  });
+
+  const [seats, setSeats] = useState<ShowLiveSeatDto[]>(() => {
+    const mem = seatmapCache.get(showId);
+    if (mem) return mem.seats;
+    try {
+      const stored = sessionStorage.getItem(`ticketvault_seatmap_${showId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return parsed.seats || [];
+      }
+    } catch {}
+    return [];
+  });
+
+  const [userHoldExpiresAt, setUserHoldExpiresAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(() => !seatmapCache.has(showId) && seats.length === 0);
+  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ type: 'error' | 'success' | 'warning'; text: string } | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
+  const [hoveredSeat, setHoveredSeat] = useState<ShowLiveSeatDto | null>(null);
+  const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
+  const [confirmedBooking, setConfirmedBooking] = useState<BookingDto | null>(null);
+  const [highlightedSeatIds, setHighlightedSeatIds] = useState<string[]>([]);
+  const [accessibleOnlyFilter, setAccessibleOnlyFilter] = useState<boolean>(false);
+  const [screenReaderAnnouncement, setScreenReaderAnnouncement] = useState<string>('');
+  const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number>(0);
+
+  const [waitlistModalOpen, setWaitlistModalOpen] = useState<boolean>(false);
+  const [targetWaitlistCategory, setTargetWaitlistCategory] = useState<SeatCategory>(SeatCategory.STANDARD);
+  const [myWaitlists, setMyWaitlists] = useState<WaitlistEntryDto[]>([]);
+
+  const mountTimestampRef = useRef<number>(Date.now());
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (text: string, type: 'error' | 'success' | 'warning' = 'error') => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToastMessage({ text, type });
+    toastTimeoutRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 4500);
+  };
+
+  const fetchSeatMap = async () => {
+    const res = await apiClient<ShowSeatMapDto>(`/api/shows/${showId}/seatmap`);
+    if (res.success) {
+      seatmapCache.set(showId, res.data);
+      try {
+        sessionStorage.setItem(`ticketvault_seatmap_${showId}`, JSON.stringify(res.data));
+      } catch {}
+      setSeatMapData(res.data);
+      setSeats(res.data.seats);
+      setUserHoldExpiresAt(res.data.userHoldExpiresAt || null);
+    } else {
+      showToast(res.error.message, 'error');
+    }
+    setLoading(false);
+  };
+
+  const fetchUserWaitlists = async () => {
+    if (!user) return;
+    const res = await apiClient<WaitlistEntryDto[]>('/api/waitlist/my-entries');
+    if (res.success) {
+      setMyWaitlists(res.data.filter((w) => w.showId === showId));
+    }
+  };
+
+  useEffect(() => {
+    if (!seatmapCache.has(showId) && seats.length === 0) {
+      setLoading(true);
+    }
+    fetchSeatMap();
+    fetchUserWaitlists();
+
+    const socket = createShowsSocket();
+    socket.connect();
+
+    const handleSyncOnConnect = () => {
+      socket.emit('show:join', showId);
+      fetchSeatMap();
+      fetchUserWaitlists();
+    };
+
+    socket.on('connect', handleSyncOnConnect);
+
+    socket.on('seat:held', (payload: SeatHoldPayload) => {
+      if (payload.showId !== showId) return;
+
+      setSeats((prevSeats) =>
+        prevSeats.map((s) => {
+          if (s.id !== payload.seatId) return s;
+          const isMe = user && payload.userId === user.id;
+          return {
+            ...s,
+            status: isMe ? CustomerSeatStatus.HELD_BY_YOU : CustomerSeatStatus.HELD_BY_OTHER,
+            heldExpiresAt: new Date(payload.expiresAt).toISOString()
+          };
+        })
+      );
+    });
+
+    socket.on('seat:released', (payload: SeatReleasePayload) => {
+      if (payload.showId !== showId) return;
+
+      setSeats((prevSeats) =>
+        prevSeats.map((s) => {
+          if (s.id !== payload.seatId) return s;
+          return {
+            ...s,
+            status: CustomerSeatStatus.AVAILABLE,
+            heldExpiresAt: null
+          };
+        })
+      );
+    });
+
+    socket.on('seat:booked', (payload: SeatBookedPayload) => {
+      if (payload.showId !== showId) return;
+
+      setSeats((prevSeats) =>
+        prevSeats.map((s) => {
+          if (!payload.seatIds.includes(s.id)) return s;
+          return {
+            ...s,
+            status: CustomerSeatStatus.BOOKED,
+            heldExpiresAt: null
+          };
+        })
+      );
+    });
+
+    socket.on('waitlist:offered', (payload: WaitlistOfferPayload) => {
+      if (payload.showId !== showId) return;
+      if (user && payload.userId === user.id) {
+        showToast('Seats freed up in your waitlist category! Claim your offer now.', 'success');
+        fetchUserWaitlists();
+        fetchSeatMap();
+      }
+    });
+
+    socket.on('waitlist:updated', (payload: WaitlistUpdatePayload) => {
+      if (payload.showId !== showId) return;
+      if (user && payload.userId === user.id) {
+        fetchUserWaitlists();
+      }
+    });
+
+    return () => {
+      socket.emit('show:leave', showId);
+      socket.disconnect();
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, [showId, user]);
+
+  useEffect(() => {
+    if (!userHoldExpiresAt) {
+      setTimeRemainingSeconds(0);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      const remainingMs = new Date(userHoldExpiresAt).getTime() - Date.now();
+      const secs = Math.max(0, Math.floor(remainingMs / 1000));
+      setTimeRemainingSeconds(secs);
+
+      if (secs === 0) {
+        clearInterval(interval);
+        showToast('Your seat hold has expired. Seats have been returned to available inventory.', 'warning');
+        setIsCheckingOut(false);
+        fetchSeatMap();
+      }
+    }, 1000);
+
+    const initialMs = new Date(userHoldExpiresAt).getTime() - Date.now();
+    setTimeRemainingSeconds(Math.max(0, Math.floor(initialMs / 1000)));
+
+    return () => clearInterval(interval);
+  }, [userHoldExpiresAt]);
+
+  const handleSeatClick = async (seat: ShowLiveSeatDto) => {
+    if (!user) {
+      showToast('Please sign in or create an account to reserve seats', 'warning');
+      return;
+    }
+
+    if (seat.status === CustomerSeatStatus.BOOKED) {
+      showToast('This seat is already booked', 'warning');
+      return;
+    }
+
+    if (seat.status === CustomerSeatStatus.HELD_BY_OTHER) {
+      showToast('This seat is currently held by another customer', 'warning');
+      return;
+    }
+
+    if (actionInProgress === seat.id) return;
+    setActionInProgress(seat.id);
+
+    if (seat.status === CustomerSeatStatus.AVAILABLE) {
+      const currentHeldCount = seats.filter((s) => s.status === CustomerSeatStatus.HELD_BY_YOU).length;
+      const maxAllowed = seatMapData?.show.maxSeatsPerUser ?? 6;
+
+      if (currentHeldCount >= maxAllowed) {
+        showToast(`You can hold a maximum of ${maxAllowed} seats at once`, 'warning');
+        setActionInProgress(null);
+        return;
+      }
+
+      setSeats((prev) =>
+        prev.map((s) => (s.id === seat.id ? { ...s, status: CustomerSeatStatus.HELD_BY_YOU } : s))
+      );
+
+      const res = await apiClient<SeatHoldResult>(`/api/shows/${showId}/seats/${seat.id}/hold`, {
+        method: 'POST',
+        headers: {
+          'x-poi-timestamp': String(mountTimestampRef.current)
+        }
+      });
+
+      if (res.success) {
+        const expiresAtIso = new Date(res.data.expiresAt).toISOString();
+        setUserHoldExpiresAt(expiresAtIso);
+        setSeats((prev) =>
+          prev.map((s) =>
+            s.id === seat.id ? { ...s, status: CustomerSeatStatus.HELD_BY_YOU, heldExpiresAt: expiresAtIso } : s
+          )
+        );
+        setScreenReaderAnnouncement(`Held seat Row ${seat.rowLabel}, Seat ${seat.seatNumber}.`);
+      } else {
+        setSeats((prev) =>
+          prev.map((s) => (s.id === seat.id ? { ...s, status: CustomerSeatStatus.AVAILABLE } : s))
+        );
+        showToast(res.error.message || 'Seat is no longer available', 'error');
+      }
+    } else if (seat.status === CustomerSeatStatus.HELD_BY_YOU) {
+      setSeats((prev) =>
+        prev.map((s) => (s.id === seat.id ? { ...s, status: CustomerSeatStatus.AVAILABLE } : s))
+      );
+
+      const res = await apiClient<{ released: boolean }>(`/api/shows/${showId}/seats/${seat.id}/release`, {
+        method: 'POST'
+      });
+
+      if (!res.success) {
+        fetchSeatMap();
+      } else {
+        setScreenReaderAnnouncement(`Released seat Row ${seat.rowLabel}, Seat ${seat.seatNumber}.`);
+      }
+    }
+
+    setActionInProgress(null);
+  };
+
+  const handleSeatKeyDown = (e: React.KeyboardEvent, seat: ShowLiveSeatDto) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleSeatClick(seat);
+      return;
+    }
+
+    let targetSeat: ShowLiveSeatDto | undefined;
+    if (e.key === 'ArrowRight') {
+      targetSeat = seats.find((s) => s.gridRow === seat.gridRow && s.gridCol === seat.gridCol + 1);
+    } else if (e.key === 'ArrowLeft') {
+      targetSeat = seats.find((s) => s.gridRow === seat.gridRow && s.gridCol === seat.gridCol - 1);
+    } else if (e.key === 'ArrowDown') {
+      targetSeat = seats.find((s) => s.gridRow === seat.gridRow + 1 && s.gridCol === seat.gridCol);
+    } else if (e.key === 'ArrowUp') {
+      targetSeat = seats.find((s) => s.gridRow === seat.gridRow - 1 && s.gridCol === seat.gridCol);
+    }
+
+    if (targetSeat) {
+      e.preventDefault();
+      const el = document.getElementById(`seat-btn-${targetSeat.id}`);
+      el?.focus();
+    }
+  };
+
+  const handleBatchHoldSuccess = (heldSeatIds: string[], expiresAt: number) => {
+    const expiresAtIso = new Date(expiresAt).toISOString();
+    setUserHoldExpiresAt(expiresAtIso);
+
+    setSeats((prev) =>
+      prev.map((s) => {
+        if (heldSeatIds.includes(s.id)) {
+          return {
+            ...s,
+            status: CustomerSeatStatus.HELD_BY_YOU,
+            heldExpiresAt: expiresAtIso
+          };
+        }
+        return s;
+      })
+    );
+
+    showToast(`Successfully held ${heldSeatIds.length} seats for your group!`, 'success');
+  };
+
+  const mySelectedSeats = seats.filter((s) => s.status === CustomerSeatStatus.HELD_BY_YOU);
+  const totalPrice = mySelectedSeats.reduce((sum, s) => sum + s.price, 0);
+
+  const formatMinutes = (totalSecs: number) => {
+    const m = Math.floor(totalSecs / 60);
+    const s = totalSecs % 60;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  if (confirmedBooking) {
+    return (
+      <BookingConfirmation
+        booking={confirmedBooking}
+        onDone={() => {
+          setConfirmedBooking(null);
+          onBack();
+        }}
+      />
+    );
+  }
+
+  if (isCheckingOut && seatMapData) {
+    return (
+      <CheckoutPage
+        show={seatMapData.show}
+        heldSeats={mySelectedSeats}
+        expiresAt={userHoldExpiresAt}
+        onCancel={() => setIsCheckingOut(false)}
+        onDone={(booking) => {
+          setIsCheckingOut(false);
+          setConfirmedBooking(booking);
+        }}
+      />
+    );
+  }
+
+  const displayedSeats = accessibleOnlyFilter ? seats.filter((s) => s.isAccessible) : seats;
+
+  const premiumSeats = displayedSeats.filter((s) => s.category === SeatCategory.PREMIUM);
+  const standardSeats = displayedSeats.filter((s) => s.category === SeatCategory.STANDARD);
+  const economySeats = displayedSeats.filter((s) => s.category === SeatCategory.ECONOMY);
+
+  const getPriceForCat = (cat: SeatCategory) => {
+    const p = seatMapData?.show.categoryPricings?.find((cp) => cp.category === cat);
+    return p ? `₹${p.price.toFixed(2)}` : '';
+  };
+
+  return (
+    <div className="seatmap-view-container">
+      <div className="sr-only" aria-live="polite" role="status">
+        {screenReaderAnnouncement}
+      </div>
+
+      {toastMessage && (
+        <div className={`floating-toast toast-${toastMessage.type}`} role="alert">
+          <span>{toastMessage.type === 'error' ? '❌' : toastMessage.type === 'warning' ? '⚠️' : '✅'}</span>
+          <span>{toastMessage.text}</span>
+          <button className="toast-close" onClick={() => setToastMessage(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="seatmap-nav-header">
+        <button className="button button-outline button-sm" onClick={onBack}>
+          ← Back to Showtimes
+        </button>
+
+        {seatMapData && (
+          <div className="seatmap-show-summary">
+            <h2 className="seatmap-title">{seatMapData.show.event?.title}</h2>
+            <p className="seatmap-meta">
+              📍 {seatMapData.show.venue?.name} •{' '}
+              {new Date(seatMapData.show.startTime).toLocaleDateString([], {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric'
+              })}{' '}
+              at{' '}
+              {new Date(seatMapData.show.startTime).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit'
+              })}
+            </p>
+          </div>
+        )}
+
+        <label className="accessible-toggle-label">
+          <input
+            type="checkbox"
+            checked={accessibleOnlyFilter}
+            onChange={(e) => setAccessibleOnlyFilter(e.target.checked)}
+            aria-label="Filter only wheelchair accessible seats"
+          />
+          <span>♿ Accessible Only</span>
+        </label>
+      </div>
+
+      <div className="seatmap-horizontal-legend-strip card">
+        <div className="legend-items-row">
+          <div className="legend-chip">
+            <span className="seat-sample seat-sample-avail" />
+            <span>Available</span>
+          </div>
+          <div className="legend-chip">
+            <span className="seat-sample seat-sample-selected" />
+            <span>Selected</span>
+          </div>
+          <div className="legend-chip">
+            <span className="seat-sample seat-sample-held" />
+            <span>In Another Cart</span>
+          </div>
+          <div className="legend-chip">
+            <span className="seat-sample seat-sample-sold" />
+            <span>Sold</span>
+          </div>
+          <div className="legend-chip">
+            <span className="seat-sample seat-sample-acc">♿</span>
+            <span>Accessible</span>
+          </div>
+        </div>
+
+        <div className="legend-tier-pills-row">
+          <span className="tier-price-pill pill-premium">⭐ Premium: {getPriceForCat(SeatCategory.PREMIUM)}</span>
+          <span className="tier-price-pill pill-standard">🎟️ Standard: {getPriceForCat(SeatCategory.STANDARD)}</span>
+          <span className="tier-price-pill pill-economy">🍿 Economy: {getPriceForCat(SeatCategory.ECONOMY)}</span>
+        </div>
+      </div>
+
+      {myWaitlists.map((entry) => (
+        <WaitlistStatusCard
+          key={entry.id}
+          entry={entry}
+          onLeave={() => fetchUserWaitlists()}
+          onOfferAccepted={(b) => setConfirmedBooking(b)}
+        />
+      ))}
+
+      {!loading && seats.length > 0 && (
+        <BestSeatsFinder
+          showId={showId}
+          seats={seats}
+          onHighlightSeats={(ids) => setHighlightedSeatIds(ids)}
+          onBatchHoldSuccess={handleBatchHoldSuccess}
+          onError={(err) => showToast(err, 'error')}
+        />
+      )}
+
+      <div className="seatmap-cinema-viewport card">
+        <div className="canvas-zoom-controls">
+          <button className="zoom-btn" onClick={() => setZoom((z) => Math.min(1.4, z + 0.1))} title="Zoom In">
+            +
+          </button>
+          <span className="zoom-indicator">{Math.round(zoom * 100)}%</span>
+          <button className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.65, z - 0.1))} title="Zoom Out">
+            -
+          </button>
+          <button className="zoom-btn" onClick={() => setZoom(1)} title="Reset Zoom">
+            Reset
+          </button>
+        </div>
+
+        <div
+          className="cinema-screen-canvas-wrapper"
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
+        >
+          <div className="curved-screen-indicator">
+            <div className="screen-arc-glow" />
+            <span className="screen-arc-text">ALL EYES THIS WAY • CINEMA SCREEN</span>
+          </div>
+
+          {loading || seats.length === 0 ? (
+            <SkeletonSeatMap />
+          ) : (
+            <div className="categorized-seating-tiers">
+              {premiumSeats.length > 0 && (
+                <div className="seating-tier-band tier-premium-band">
+                  <div className="tier-band-header">
+                    <span className="tier-band-title">⭐ PREMIUM RECLINERS</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <span className="tier-band-price">{getPriceForCat(SeatCategory.PREMIUM)}</span>
+                      <button
+                        type="button"
+                        className="button button-sm button-ghost"
+                        style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+                        onClick={() => {
+                          setTargetWaitlistCategory(SeatCategory.PREMIUM);
+                          setWaitlistModalOpen(true);
+                        }}
+                      >
+                        ⚡ Waitlist
+                      </button>
+                    </div>
+                  </div>
+                  <div className="tier-seats-grid">
+                    {premiumSeats.map((seat) => renderSeatNode(seat))}
+                  </div>
+                </div>
+              )}
+
+              {standardSeats.length > 0 && (
+                <div className="seating-tier-band tier-standard-band">
+                  <div className="tier-band-header">
+                    <span className="tier-band-title">🎟️ STANDARD PRIME</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <span className="tier-band-price">{getPriceForCat(SeatCategory.STANDARD)}</span>
+                      <button
+                        type="button"
+                        className="button button-sm button-ghost"
+                        style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+                        onClick={() => {
+                          setTargetWaitlistCategory(SeatCategory.STANDARD);
+                          setWaitlistModalOpen(true);
+                        }}
+                      >
+                        ⚡ Waitlist
+                      </button>
+                    </div>
+                  </div>
+                  <div className="tier-seats-grid">
+                    {standardSeats.map((seat) => renderSeatNode(seat))}
+                  </div>
+                </div>
+              )}
+
+              {economySeats.length > 0 && (
+                <div className="seating-tier-band tier-economy-band">
+                  <div className="tier-band-header">
+                    <span className="tier-band-title">🍿 ECONOMY CLASSIC</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <span className="tier-band-price">{getPriceForCat(SeatCategory.ECONOMY)}</span>
+                      <button
+                        type="button"
+                        className="button button-sm button-ghost"
+                        style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+                        onClick={() => {
+                          setTargetWaitlistCategory(SeatCategory.ECONOMY);
+                          setWaitlistModalOpen(true);
+                        }}
+                      >
+                        ⚡ Waitlist
+                      </button>
+                    </div>
+                  </div>
+                  <div className="tier-seats-grid">
+                    {economySeats.map((seat) => renderSeatNode(seat))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {hoveredSeat && (
+          <div className="seat-tooltip" role="tooltip">
+            <strong>
+              Row {hoveredSeat.rowLabel} — Seat {hoveredSeat.seatNumber}
+            </strong>
+            <div>
+              Tier: <span className="tooltip-cat">{hoveredSeat.category}</span> (₹{hoveredSeat.price.toFixed(2)})
+            </div>
+            <div>Status: {hoveredSeat.status.replace(/_/g, ' ')}</div>
+            {hoveredSeat.isAccessible && <div className="tooltip-acc">♿ Wheelchair Accessible</div>}
+          </div>
+        )}
+      </div>
+
+      {mySelectedSeats.length > 0 && (
+        <div className="sticky-booking-bottom-bar">
+          <div className="bottom-bar-container">
+            <div className="bottom-bar-left">
+              <div className="selected-seats-chip-group">
+                <span className="bottom-tickets-count">
+                  {mySelectedSeats.length} {mySelectedSeats.length === 1 ? 'Ticket' : 'Tickets'}
+                </span>
+                <div className="bottom-seat-tags-scroll">
+                  {mySelectedSeats.map((s) => (
+                    <span key={s.id} className="bottom-seat-tag">
+                      {s.rowLabel}{s.seatNumber}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bottom-price-summary">
+                <span className="bottom-price-label">Total Amount</span>
+                <span className="bottom-price-value">₹{totalPrice.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="bottom-bar-right">
+              {timeRemainingSeconds > 0 && (
+                <div className="bottom-hold-timer-box">
+                  <span className="bottom-timer-label">Seat Hold Expires In</span>
+                  <span className="bottom-timer-clock">⏳ {formatMinutes(timeRemainingSeconds)}</span>
+                </div>
+              )}
+
+              <button
+                className="button button-danger bottom-proceed-btn"
+                onClick={() => setIsCheckingOut(true)}
+              >
+                <span>Proceed to Pay</span>
+                <span className="btn-price-tag">₹{totalPrice.toFixed(2)}</span>
+                <span>→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {seatMapData && (
+        <JoinWaitlistModal
+          isOpen={waitlistModalOpen}
+          show={seatMapData.show}
+          initialCategory={targetWaitlistCategory}
+          onClose={() => setWaitlistModalOpen(false)}
+          onSuccess={(entry) => {
+            fetchUserWaitlists();
+            showToast(`Joined waitlist at queue position #${entry.queuePosition}!`, 'success');
+          }}
+        />
+      )}
+    </div>
+  );
+
+  function renderSeatNode(seat: ShowLiveSeatDto) {
+    const categoryClass = seat.category.toLowerCase();
+    let statusClass = `cat-${categoryClass}`;
+
+    if (seat.status === CustomerSeatStatus.HELD_BY_YOU) {
+      statusClass = 'is-held-by-you';
+    } else if (seat.status === CustomerSeatStatus.HELD_BY_OTHER) {
+      statusClass = 'is-held-by-other';
+    } else if (seat.status === CustomerSeatStatus.BOOKED) {
+      statusClass = 'is-booked';
+    }
+
+    const accessibleClass = seat.isAccessible ? 'is-accessible' : '';
+    const isHighlighted = highlightedSeatIds.includes(seat.id);
+    const highlightClass = isHighlighted ? 'is-recommended-highlight' : '';
+
+    const isHeldByYou = seat.status === CustomerSeatStatus.HELD_BY_YOU;
+    const isAvailable = seat.status === CustomerSeatStatus.AVAILABLE;
+    const accessibilityText = seat.isAccessible ? 'Wheelchair Accessible' : '';
+    const ariaLabel = `Row ${seat.rowLabel}, Seat ${seat.seatNumber}, ${seat.category} Tier, ₹${seat.price.toFixed(2)}, ${accessibilityText}, ${seat.status.replace(/_/g, ' ')}. ${isAvailable ? 'Press Enter to select' : isHeldByYou ? 'Press Enter to release' : 'Unavailable'}`;
+
+    return (
+      <button
+        id={`seat-btn-${seat.id}`}
+        key={seat.id}
+        className={`seat-node ${statusClass} ${accessibleClass} ${highlightClass}`}
+        onClick={() => handleSeatClick(seat)}
+        onKeyDown={(e) => handleSeatKeyDown(e, seat)}
+        onMouseEnter={() => setHoveredSeat(seat)}
+        onMouseLeave={() => setHoveredSeat(null)}
+        role="gridcell"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        aria-selected={isHeldByYou}
+        disabled={seat.status === CustomerSeatStatus.BOOKED || seat.status === CustomerSeatStatus.HELD_BY_OTHER}
+      >
+        <span className="seat-label" aria-hidden="true">
+          {seat.rowLabel}{seat.seatNumber}
+        </span>
+        {seat.isAccessible && <span className="accessible-marker" aria-hidden="true">♿</span>}
+      </button>
+    );
+  }
+};

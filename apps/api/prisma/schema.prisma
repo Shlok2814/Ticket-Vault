@@ -1,0 +1,380 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  ORGANISER
+  ADMIN
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EventType {
+  MOVIE
+  CONCERT
+  THEATRE
+  SPORTS
+}
+
+enum SeatCategory {
+  PREMIUM
+  STANDARD
+  ECONOMY
+}
+
+enum SeatState {
+  AVAILABLE
+  HELD
+  BOOKED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum WaitlistStatus {
+  ACTIVE
+  OFFERED
+  EXPIRED
+  FULFILLED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FLAT
+}
+
+model User {
+  id                    String                 @id @default(uuid())
+  email                 String                 @unique
+  passwordHash          String
+  name                  String
+  role                  UserRole               @default(CUSTOMER)
+  referralCode          String?                @unique
+  referredByCode        String?
+  walletBalance         Float                  @default(0)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  bookings              Booking[]
+  events                Event[]                @relation("OrganiserEvents")
+  waitlistItems         Waitlist[]
+  waitlistOffers        WaitlistOffer[]
+  refreshTokens         RefreshToken[]
+  organiserApplications OrganiserApplication[]
+  reviews               Review[]
+  wishlists             Wishlist[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model OrganiserApplication {
+  id               String            @id @default(uuid())
+  userId           String
+  organizationName String
+  contactEmail     String
+  description      String
+  status           ApplicationStatus @default(PENDING)
+  reviewedByUserId String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([userId])
+}
+
+model Venue {
+  id          String       @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  latitude    Float?
+  longitude   Float?
+  totalRows   Int
+  totalCols   Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  seatLayouts SeatLayout[]
+  shows       Show[]
+}
+
+model SeatLayout {
+  id            String   @id @default(uuid())
+  venueId       String
+  name          String
+  totalCapacity Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  venue         Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  seats         Seat[]
+  shows         Show[]
+}
+
+model Seat {
+  id               String           @id @default(uuid())
+  seatLayoutId     String
+  rowLabel         String
+  seatNumber       Int
+  gridRow          Int
+  gridCol          Int
+  coordX           Float
+  coordY           Float
+  category         SeatCategory     @default(STANDARD)
+  isAccessible     Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  seatLayout       SeatLayout       @relation(fields: [seatLayoutId], references: [id], onDelete: Cascade)
+  bookingSeats     BookingSeat[]
+  showSeatStatuses ShowSeatStatus[]
+
+  @@unique([seatLayoutId, rowLabel, seatNumber])
+  @@unique([seatLayoutId, gridRow, gridCol])
+}
+
+model Event {
+  id          String     @id @default(uuid())
+  organiserId String
+  title       String
+  description String
+  type        EventType
+  durationMin Int
+  posterUrl   String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  organiser   User       @relation("OrganiserEvents", fields: [organiserId], references: [id], onDelete: Cascade)
+  shows       Show[]
+  reviews     Review[]
+  wishlists   Wishlist[]
+
+  @@index([organiserId])
+}
+
+model Show {
+  id               String                @id @default(uuid())
+  eventId          String
+  venueId          String
+  seatLayoutId     String
+  startTime        DateTime
+  endTime          DateTime
+  holdTtlMinutes   Int                   @default(10)
+  maxSeatsPerUser  Int                   @default(6)
+  isCancelled      Boolean               @default(false)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  event            Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  venue            Venue                 @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  seatLayout       SeatLayout            @relation(fields: [seatLayoutId], references: [id], onDelete: Cascade)
+  categoryPricings ShowCategoryPricing[]
+  bookings         Booking[]
+  bookingSeats     BookingSeat[]
+  showSeatStatuses ShowSeatStatus[]
+  waitlistEntries  Waitlist[]
+  waitlistOffers   WaitlistOffer[]
+
+  @@index([eventId])
+  @@index([venueId])
+  @@index([startTime])
+}
+
+model ShowCategoryPricing {
+  id        String       @id @default(uuid())
+  showId    String
+  category  SeatCategory
+  price     Float
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  show      Show         @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, category])
+}
+
+model ShowSeatStatus {
+  id            String       @id @default(uuid())
+  showId        String
+  seatId        String
+  status        SeatState    @default(AVAILABLE)
+  heldByUserId  String?
+  heldExpiresAt DateTime?
+  bookingSeatId String?      @unique
+  version       Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  show          Show         @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seat          Seat         @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  bookingSeat   BookingSeat? @relation(fields: [bookingSeatId], references: [id], onDelete: SetNull)
+
+  @@unique([showId, seatId])
+  @@index([showId, status])
+  @@index([showId, heldByUserId])
+  @@index([status, heldExpiresAt])
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  userId      String
+  showId      String
+  status      BookingStatus @default(PENDING)
+  totalPrice  Float
+  ticketToken String?       @unique
+  checkedInAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show        Show          @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seats       BookingSeat[]
+  payments    Payment[]
+
+  @@index([showId])
+  @@index([userId])
+  @@index([ticketToken])
+}
+
+model BookingSeat {
+  id             String          @id @default(uuid())
+  bookingId      String
+  showId         String
+  seatId         String
+  price          Float
+  createdAt      DateTime        @default(now())
+  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  show           Show            @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seat           Seat            @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  showSeatStatus ShowSeatStatus?
+
+  @@unique([showId, seatId])
+  @@index([bookingId])
+}
+
+model Waitlist {
+  id                 String          @id @default(uuid())
+  userId             String
+  showId             String
+  category           SeatCategory    @default(STANDARD)
+  requestedSeatCount Int             @default(1)
+  priorityScore      BigInt
+  status             WaitlistStatus  @default(ACTIVE)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show               Show            @relation(fields: [showId], references: [id], onDelete: Cascade)
+  offers             WaitlistOffer[]
+
+  @@unique([showId, userId, category, status])
+  @@index([showId, category, priorityScore])
+  @@index([userId, status])
+}
+
+model WaitlistOffer {
+  id             String       @id @default(uuid())
+  waitlistId     String
+  userId         String
+  showId         String
+  category       SeatCategory @default(STANDARD)
+  offeredSeatIds String[]     @default([])
+  expiresAt      DateTime
+  status         OfferStatus  @default(PENDING)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  waitlist       Waitlist     @relation(fields: [waitlistId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show           Show         @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@index([showId, status])
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  bookingId     String
+  amount        Float
+  currency      String        @default("INR")
+  provider      String
+  providerTxnId String?       @unique
+  status        PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  booking       Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String
+  eventId   String
+  rating    Int      @default(5)
+  comment   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@index([userId])
+}
+
+model PromoCode {
+  id            String       @id @default(uuid())
+  code          String       @unique
+  discountType  DiscountType @default(PERCENTAGE)
+  discountValue Float
+  minOrderValue Float        @default(0)
+  maxDiscount   Float?
+  usageLimit    Int          @default(100)
+  usageCount    Int          @default(0)
+  expiresAt     DateTime
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([code])
+}
+
+model Wishlist {
+  id        String   @id @default(uuid())
+  userId    String
+  eventId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([userId])
+  @@index([eventId])
+}
