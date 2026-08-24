@@ -2,7 +2,7 @@ FROM node:20-alpine AS base
 
 WORKDIR /app
 
-COPY package.json tsconfig.base.json ./
+COPY package.json tsconfig.base.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/shared/tsconfig.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
@@ -19,5 +19,6 @@ RUN npx prisma generate --schema=./apps/api/prisma/schema.prisma
 RUN npm run build --workspace=@ticket-booking/api
 
 EXPOSE 4000
+EXPOSE 10000
 
-CMD ["npm", "--workspace=apps/api", "run", "start"]
+CMD ["npm", "--workspace=@ticket-booking/api", "run", "start"]
