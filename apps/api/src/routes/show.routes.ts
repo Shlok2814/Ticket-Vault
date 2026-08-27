@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { UserRole } from '@ticket-booking/shared';
 import { ShowController } from '../controllers/show.controller.js';
-import { authenticate, requireRole } from '../middlewares/auth.middleware.js';
+import { authenticate, optionalAuthenticate, requireRole } from '../middlewares/auth.middleware.js';
 import { validateRequest } from '../middlewares/validate.middleware.js';
 import { createShowSchema, updateShowSchema } from '../validators/event.validator.js';
 
 const router = Router();
 
-router.get('/', ShowController.list);
+router.get('/', optionalAuthenticate, ShowController.list);
 router.get('/:id', ShowController.getById);
 
 router.post(

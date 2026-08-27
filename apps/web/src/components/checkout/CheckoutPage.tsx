@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShowDto, ShowLiveSeatDto, BookingDto, ValidatePromoResult, ReferralInfoDto } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
+import { getSafePosterUrl } from '../../utils/poster-images';
 
 interface CheckoutPageProps {
   show: ShowDto;
@@ -116,17 +117,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     const seatIds = heldSeats.map((s) => s.id);
 
-    const res = await apiClient<BookingDto>(`/api/shows/${show.id}/confirm`, {
+    const res = await apiClient<BookingDto>('/api/bookings/checkout', {
       method: 'POST',
       body: JSON.stringify({
+        showId: show.id,
         seatIds,
-        paymentDetails: {
-          cardNumber: '•••• •••• •••• 4242',
-          cardholderName: 'Jane Doe',
-          expiryMonth: 12,
-          expiryYear: 2028,
-          cvv: '123'
-        }
+        paymentMethod: selectedPaymentMethod
       })
     });
 
@@ -165,13 +161,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       <div className="checkout-order-summary-card card">
         <div className="order-summary-header">
-          {show.event?.posterUrl && (
-            <img
-              src={show.event.posterUrl}
-              alt={show.event.title}
-              className="order-poster-thumb"
-            />
-          )}
+          <img
+            src={getSafePosterUrl(show.event?.posterUrl, show.event?.type, show.event?.title)}
+            alt={show.event?.title || 'Show poster'}
+            className="order-poster-thumb"
+          />
+
           <div className="order-event-details">
             <span className={`hero-type-pill cat-${show.event?.type.toLowerCase()}`}>
               {show.event?.type}

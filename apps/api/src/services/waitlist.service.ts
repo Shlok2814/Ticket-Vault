@@ -447,7 +447,7 @@ export class WaitlistService {
       const offerDurationMs = 15 * 60 * 1000;
       const offerExpiresAt = new Date(Date.now() + offerDurationMs);
 
-      await prisma.$transaction(async (tx) => {
+      const createdOffer = await prisma.$transaction(async (tx) => {
         const offer = await tx.waitlistOffer.create({
           data: {
             waitlistId: waitlistEntry.id,
@@ -497,7 +497,7 @@ export class WaitlistService {
       offersDispatched++;
 
       SocketServer.emitWaitlistOffered({
-        offerId: waitlistEntry.id,
+        offerId: createdOffer.id,
         showId,
         category,
         userId,

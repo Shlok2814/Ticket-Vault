@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ShowDto } from '@ticket-booking/shared';
 import { AcidSquares } from '../common/AcidSquares';
 import { MapPinIcon, CalendarIcon } from '../common/Icons';
+import { getSafePosterUrl, getFallbackPosterForTitle } from '../../utils/poster-images';
 
 interface HeroCarouselProps {
   shows: ShowDto[];
@@ -11,6 +12,7 @@ interface HeroCarouselProps {
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow }) => {
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [tilt, setTilt] = useState<{ rotateX: number; rotateY: number }>({ rotateX: 0, rotateY: 0 });
+  const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,11 +60,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
     const nextUrl = featuredShows[nextIndex]?.event?.posterUrl;
     const prevUrl = featuredShows[prevIndex]?.event?.posterUrl;
 
-    if (nextUrl) {
+    if (nextUrl && nextUrl.startsWith('http')) {
       const imgNext = new Image();
       imgNext.src = nextUrl;
     }
-    if (prevUrl) {
+    if (prevUrl && prevUrl.startsWith('http')) {
       const imgPrev = new Image();
       imgPrev.src = prevUrl;
     }
@@ -76,6 +78,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
   const lowestPrice = currentShow.categoryPricings && currentShow.categoryPricings.length > 0
     ? Math.min(...currentShow.categoryPricings.map((p) => p.price))
     : 0;
+
+  const isImgError = imgErrorMap[currentShow.id];
+  const currentPosterUrl = isImgError
+    ? getFallbackPosterForTitle(event?.title, event?.type)
+    : getSafePosterUrl(event?.posterUrl, event?.type, event?.title);
+
+  const handleImageError = () => {
+    setImgErrorMap((prev) => ({ ...prev, [currentShow.id]: true }));
+  };
 
   const handlePrev = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -173,12 +184,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
       </div>
 
       <div className="hero-carousel-slide">
-        {event?.posterUrl && (
-          <div
-            className="hero-carousel-backdrop"
-            style={{ backgroundImage: `url(${event.posterUrl})` }}
-          />
-        )}
+        <div
+          className="hero-carousel-backdrop"
+          style={{
+            backgroundImage: `url("${currentPosterUrl}")`
+          }}
+        />
         <div className="hero-carousel-overlay" />
 
         <div className="hero-carousel-content">
@@ -242,13 +253,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
             onClick={() => onSelectShow(currentShow.id)}
           >
             <div className="hero-3d-card-inner">
-              {event?.posterUrl && (
-                <img
-                  src={event.posterUrl}
-                  alt={event.title}
-                  className="hero-3d-card-image"
-                />
-              )}
+              <img
+                src={currentPosterUrl}
+                alt={event?.title || 'Featured show'}
+                className="hero-3d-card-image"
+                onError={handleImageError}
+              />
               <div className="hero-3d-card-gloss" />
               <div className="hero-3d-card-badge-rating">⭐ 4.9/5</div>
               <div className="hero-3d-card-badge-cta">RESERVE SEATS →</div>
@@ -256,6 +266,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
             <div className="hero-3d-card-glow-shadow" />
           </div>
         </div>
+
 
         {featuredShows.length > 1 && (
           <>

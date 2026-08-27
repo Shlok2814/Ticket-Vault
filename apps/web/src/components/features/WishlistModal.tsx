@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { WishlistItemDto } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
+import { getSafePosterUrl } from '../../utils/poster-images';
 
 interface WishlistModalProps {
   isOpen: boolean;
@@ -75,13 +76,12 @@ export const WishlistModal: React.FC<WishlistModalProps> = ({
                   onSelectEvent(item.eventId);
                 }}
               >
-                {item.event.posterUrl && (
-                  <img
-                    src={item.event.posterUrl}
-                    alt={item.event.title}
-                    className="wishlist-item-poster"
-                  />
-                )}
+                <img
+                  src={getSafePosterUrl(item.event.posterUrl, item.event.type, item.event.title)}
+                  alt={item.event.title}
+                  className="wishlist-item-poster"
+                />
+
                 <div className="wishlist-item-info">
                   <div className="wishlist-item-top">
                     <span className={`hero-type-pill cat-${item.event.type.toLowerCase()}`}>

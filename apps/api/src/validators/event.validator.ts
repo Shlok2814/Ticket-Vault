@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { EventType, SeatCategory } from '@ticket-booking/shared';
 
-const eventTypeEnum = z.enum([EventType.MOVIE, EventType.CONCERT]);
+const eventTypeEnum = z.enum([
+  EventType.MOVIE,
+  EventType.CONCERT,
+  EventType.THEATRE,
+  EventType.SPORTS
+]);
 const seatCategoryEnum = z.enum([
   SeatCategory.PREMIUM,
   SeatCategory.STANDARD,

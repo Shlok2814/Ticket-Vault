@@ -11,6 +11,8 @@ export const createVenueSchema = z.object({
   name: z.string().min(2, 'Venue name must be at least 2 characters'),
   address: z.string().min(3, 'Address is required'),
   city: z.string().min(2, 'City is required'),
+  latitude: z.coerce.number().optional(),
+  longitude: z.coerce.number().optional(),
   totalRows: z.coerce.number().int().positive().default(20),
   totalCols: z.coerce.number().int().positive().default(30)
 });

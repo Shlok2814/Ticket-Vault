@@ -15,6 +15,9 @@ import { ShowCatalog } from './components/shows/ShowCatalog';
 import { EventDetailPage } from './components/shows/EventDetailPage';
 import { CustomerSeatMap } from './components/seatmap/CustomerSeatMap';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { getResilientSeedShows } from './services/catalog-fallback';
+
+const defaultResilientShows = getResilientSeedShows();
 
 const DashboardContent: React.FC = () => {
   const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login');
@@ -27,18 +30,22 @@ const DashboardContent: React.FC = () => {
   const [selectedShowId, setSelectedShowId] = useState<string | null>(null);
   const [selectedCity, setSelectedCity] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [allShows, setAllShows] = useState<ShowDto[]>([]);
+  const [allShows, setAllShows] = useState<ShowDto[]>(defaultResilientShows);
 
   const fetchShows = async () => {
     const res = await apiClient<ShowDto[]>('/api/shows');
-    if (res.success) {
-      setAllShows(res.data.filter((s) => !s.isCancelled));
+    if (res.success && res.data && res.data.length > 0) {
+      const valid = res.data.filter((s) => !s.isCancelled);
+      if (valid.length > 0) {
+        setAllShows(valid);
+      }
     }
   };
 
   useEffect(() => {
     fetchShows();
   }, []);
+
 
   const handleOpenAuth = (tab: 'login' | 'register') => {
     setAuthInitialTab(tab);

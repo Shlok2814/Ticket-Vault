@@ -3,6 +3,8 @@ import { ShowDto, EventDto, ReviewDto } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
 import { ReviewModal } from '../features/ReviewModal';
 import { HorizontalScrollRow } from '../common/HorizontalScrollRow';
+import { getSafePosterUrl, getFallbackPosterForTitle } from '../../utils/poster-images';
+import { getResilientSeedShows } from '../../services/catalog-fallback';
 
 interface EventDetailPageProps {
   eventId: string;
@@ -23,8 +25,12 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
   const [reviews, setReviews] = useState<ReviewDto[]>([]);
   const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
-  const [localShows, setLocalShows] = useState<ShowDto[]>(allShows);
+  const [localShows, setLocalShows] = useState<ShowDto[]>(() => {
+    if (allShows.length > 0) return allShows;
+    return getResilientSeedShows();
+  });
   const [loadingEvent, setLoadingEvent] = useState<boolean>(() => !allShows.some((s) => s.eventId === eventId));
+  const [imgError, setImgError] = useState<boolean>(false);
 
   useEffect(() => {
     if (allShows.length > 0) {
@@ -35,7 +41,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
   useEffect(() => {
     const fetchFreshShows = async () => {
       const res = await apiClient<ShowDto[]>('/api/shows');
-      if (res.success) {
+      if (res.success && res.data && res.data.length > 0) {
         setLocalShows(res.data.filter((s) => !s.isCancelled));
       }
       setLoadingEvent(false);
@@ -46,6 +52,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
       fetchFreshShows();
     }
   }, [eventId]);
+
 
   const eventShows = useMemo(() => {
     return localShows.filter((s) => s.eventId === eventId && !s.isCancelled);
@@ -206,6 +213,9 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
   }
 
   const primaryVenue = eventShows[0]?.venue;
+  const posterSrc = imgError
+    ? getFallbackPosterForTitle(event?.title, event?.type)
+    : getSafePosterUrl(event?.posterUrl, event?.type, event?.title);
 
   return (
     <div className="event-detail-page">
@@ -216,22 +226,22 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
       </div>
 
       <div className="event-detail-banner-card">
-        {event.posterUrl && (
-          <div
-            className="event-banner-backdrop"
-            style={{ backgroundImage: `url(${event.posterUrl})` }}
-          />
-        )}
+        <div
+          className="event-banner-backdrop"
+          style={{ backgroundImage: `url("${posterSrc}")` }}
+        />
         <div className="event-banner-overlay" />
 
         <div className="event-banner-content">
           <div className="event-banner-poster-col">
-            {event.posterUrl ? (
-              <img src={event.posterUrl} alt={event.title} className="event-main-poster" />
-            ) : (
-              <div className="event-poster-placeholder">🎬</div>
-            )}
+            <img
+              src={posterSrc}
+              alt={event?.title || 'Event poster'}
+              className="event-main-poster"
+              onError={() => setImgError(true)}
+            />
           </div>
+
 
           <div className="event-banner-info-col">
             <div className="event-meta-tags-row">

@@ -36,7 +36,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [loading, setLoading] = useState(false);
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const isPasswordValid = password.length >= 6;
+  const isPasswordValid = password.length >= (tab === 'register' ? 8 : 1);
 
   const handleQuickDevLogin = async (demoEmail: string, demoPass: string) => {
     setEmail(demoEmail);
@@ -64,7 +64,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
 
     if (!isPasswordValid) {
-      setErrorMessage('Password must be at least 6 characters.');
+      setErrorMessage(tab === 'register' ? 'Password must be at least 8 characters.' : 'Password is required.');
       return;
     }
 
@@ -366,7 +366,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
 
               {passwordTouched && password && !isPasswordValid && (
-                <span className="field-error-text">Password must be at least 6 characters</span>
+                <span className="field-error-text">Password must be at least {tab === 'register' ? '8' : '1'} characters</span>
               )}
             </div>
 

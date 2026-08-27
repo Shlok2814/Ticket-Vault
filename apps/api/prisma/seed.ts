@@ -4,6 +4,7 @@ import argon2 from 'argon2';
 const prisma = new PrismaClient();
 
 async function main() {
+  console.log('[Seed] Cleaning up previous database records...');
   await prisma.review.deleteMany();
   await prisma.promoCode.deleteMany();
   await prisma.wishlist.deleteMany();
@@ -20,6 +21,7 @@ async function main() {
   await prisma.seatLayout.deleteMany();
   await prisma.venue.deleteMany();
   await prisma.user.deleteMany();
+  console.log('[Seed] Cleanup complete. Creating users and promo codes...');
 
   const adminPasswordHash = await argon2.hash('Admin@123456');
   const simpleAdminPasswordHash = await argon2.hash('admin123');
@@ -200,8 +202,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80',
       venueName: 'Grand Horizon Arena',
       prices: { premium: 1499, standard: 899, economy: 499 },
-      timeOffsetsHours: [2, 26, 74, 170],
-      fillPatterns: ['open', 'almost_full', 'full', 'half']
+      timeOffsetsHours: [6, 24, 72, 168, 360, 720, 1440, 2880, 4320],
+      fillPatterns: ['open', 'almost_full', 'full', 'half', 'open', 'almost_full', 'open', 'open', 'open']
     },
     {
       title: 'Chronicles of Tomorrow: IMAX Premiere',
@@ -211,8 +213,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&auto=format&fit=crop&q=80',
       venueName: 'PVR INOX Palladium IMAX',
       prices: { premium: 450, standard: 280, economy: 180 },
-      timeOffsetsHours: [4, 28, 52, 120, 240],
-      fillPatterns: ['almost_full', 'full', 'half', 'open', 'open']
+      timeOffsetsHours: [4, 18, 48, 96, 192, 384, 768, 1536, 3072],
+      fillPatterns: ['almost_full', 'full', 'half', 'open', 'open', 'half', 'almost_full', 'open', 'open']
     },
     {
       title: 'Hans Zimmer Symphony: Cinematic Masters',
@@ -222,8 +224,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
       venueName: 'Royal Amphitheatre',
       prices: { premium: 1999, standard: 1199, economy: 699 },
-      timeOffsetsHours: [6, 30, 78, 192],
-      fillPatterns: ['half', 'almost_full', 'open', 'open']
+      timeOffsetsHours: [8, 32, 80, 200, 480, 960, 1920, 3840],
+      fillPatterns: ['half', 'almost_full', 'open', 'open', 'almost_full', 'open', 'half', 'open']
     },
     {
       title: 'The Phantom of the Opera: West End Musical',
@@ -233,8 +235,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=800&auto=format&fit=crop&q=80',
       venueName: 'National Center of Arts',
       prices: { premium: 1750, standard: 950, economy: 550 },
-      timeOffsetsHours: [5, 29, 53, 144],
-      fillPatterns: ['open', 'half', 'almost_full', 'open']
+      timeOffsetsHours: [10, 34, 90, 210, 500, 1000, 2000, 4000],
+      fillPatterns: ['open', 'half', 'almost_full', 'open', 'open', 'half', 'open', 'open']
     },
     {
       title: 'Super League Derby: Championship Finals',
@@ -244,8 +246,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80',
       venueName: 'Royal Amphitheatre',
       prices: { premium: 1250, standard: 750, economy: 350 },
-      timeOffsetsHours: [8, 32, 100],
-      fillPatterns: ['almost_full', 'half', 'open']
+      timeOffsetsHours: [12, 48, 120, 280, 600, 1200, 2400],
+      fillPatterns: ['almost_full', 'half', 'open', 'almost_full', 'open', 'half', 'open']
     },
     {
       title: 'A.R. Rahman: Harmony Live India Tour',
@@ -255,8 +257,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=800&auto=format&fit=crop&q=80',
       venueName: 'Sathyam Cinemas Grand',
       prices: { premium: 2499, standard: 1499, economy: 799 },
-      timeOffsetsHours: [10, 58, 130, 260],
-      fillPatterns: ['half', 'full', 'almost_full', 'open']
+      timeOffsetsHours: [14, 60, 150, 300, 650, 1300, 2600],
+      fillPatterns: ['half', 'full', 'almost_full', 'open', 'open', 'half', 'open']
     },
     {
       title: 'Dune: Part Three — The Prophecy (70mm IMAX)',
@@ -266,8 +268,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
       venueName: 'Prasad IMAX Experience',
       prices: { premium: 550, standard: 350, economy: 220 },
-      timeOffsetsHours: [3, 27, 51, 99, 215],
-      fillPatterns: ['full', 'almost_full', 'half', 'open', 'open']
+      timeOffsetsHours: [5, 28, 64, 140, 320, 700, 1500, 3000],
+      fillPatterns: ['full', 'almost_full', 'half', 'open', 'open', 'almost_full', 'open', 'open']
     },
     {
       title: 'Coldplay: Music of the Spheres Tour',
@@ -277,8 +279,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800&auto=format&fit=crop&q=80',
       venueName: 'Narendra Modi Stadium Arena',
       prices: { premium: 3500, standard: 1999, economy: 999 },
-      timeOffsetsHours: [12, 60, 156, 300],
-      fillPatterns: ['almost_full', 'full', 'half', 'open']
+      timeOffsetsHours: [16, 72, 180, 360, 750, 1500, 3000],
+      fillPatterns: ['almost_full', 'full', 'half', 'open', 'almost_full', 'open', 'open']
     },
     {
       title: 'The Lion King: Broadway Musical',
@@ -288,8 +290,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1469488865564-c2de10f69f96?w=800&auto=format&fit=crop&q=80',
       venueName: 'Science City Auditorium',
       prices: { premium: 2100, standard: 1200, economy: 600 },
-      timeOffsetsHours: [7, 31, 79, 175],
-      fillPatterns: ['open', 'almost_full', 'half', 'open']
+      timeOffsetsHours: [11, 40, 100, 230, 520, 1100, 2200],
+      fillPatterns: ['open', 'almost_full', 'half', 'open', 'almost_full', 'open', 'open']
     },
     {
       title: 'T20 Premier Derby: Mumbai vs Bangalore',
@@ -299,8 +301,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=800&auto=format&fit=crop&q=80',
       venueName: 'Narendra Modi Stadium Arena',
       prices: { premium: 2999, standard: 1499, economy: 499 },
-      timeOffsetsHours: [14, 86, 182],
-      fillPatterns: ['half', 'almost_full', 'open']
+      timeOffsetsHours: [20, 90, 200, 420, 850, 1700, 3400],
+      fillPatterns: ['half', 'almost_full', 'open', 'almost_full', 'open', 'half', 'open']
     },
     {
       title: 'Cyberpunk 2099: Neo-Tokyo Anime Special',
@@ -310,8 +312,8 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=800&auto=format&fit=crop&q=80',
       venueName: 'PVR Superplex CyberHub',
       prices: { premium: 400, standard: 250, economy: 150 },
-      timeOffsetsHours: [5, 29, 77, 168],
-      fillPatterns: ['open', 'half', 'open', 'open']
+      timeOffsetsHours: [7, 30, 82, 180, 390, 800, 1600],
+      fillPatterns: ['open', 'half', 'open', 'open', 'almost_full', 'open', 'open']
     },
     {
       title: 'Stand-Up All-Stars: Live Arena Gala',
@@ -321,17 +323,17 @@ async function main() {
       posterUrl: 'https://images.unsplash.com/photo-1585699324551-f6c309eedeca?w=800&auto=format&fit=crop&q=80',
       venueName: 'Bal Gandharva Rang Mandir',
       prices: { premium: 999, standard: 599, economy: 299 },
-      timeOffsetsHours: [9, 33, 81, 201],
-      fillPatterns: ['open', 'half', 'almost_full', 'open']
+      timeOffsetsHours: [15, 45, 110, 240, 510, 1050, 2100],
+      fillPatterns: ['open', 'half', 'almost_full', 'open', 'almost_full', 'open', 'open']
     },
     {
-      title: 'Coldplay: Music of the Spheres Tour',
-      description: 'The monumental sold-out stadium tour featuring LED wristbands, planetary visuals, cosmic laser cannons, and timeless global anthems.',
+      title: 'Taylor Swift: The Eras Tour Concert Film',
+      description: 'Relive the historic sold-out stadium phenomenon with crystal-clear IMAX sound and monumental sing-along performances.',
       type: EventType.CONCERT,
-      durationMin: 150,
-      posterUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80',
-      venueName: 'Narendra Modi Stadium Arena',
-      prices: { premium: 3999, standard: 1999, economy: 999 },
+      durationMin: 180,
+      posterUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
+      venueName: 'Grand Horizon Arena',
+      prices: { premium: 2500, standard: 1500, economy: 800 },
       timeOffsetsHours: [-720, -700],
       fillPatterns: ['full', 'full']
     },
@@ -467,13 +469,30 @@ async function main() {
         data: showSeatStatuses
       });
     }
+    console.log(`[Seed] Created event ${eventIdx}/${eventsData.length}: "${item.title}" with ${item.timeOffsetsHours.length} showtimes`);
   }
 
-  process.stdout.write(`Database seeded successfully with rich multi-city consumer dataset:\n`);
+  try {
+    const { Redis } = await import('ioredis');
+    const redisUrl = process.env.REDIS_URL;
+    if (redisUrl) {
+      const redis = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
+      const keys = await redis.keys('shows:*');
+      if (keys.length > 0) {
+        await redis.del(...keys);
+        console.log(`[Seed] Flushed ${keys.length} cached Redis keys for shows`);
+      }
+      await redis.quit();
+    }
+  } catch (err) {
+    console.log('[Seed] Redis flush skipped:', err);
+  }
+
+  process.stdout.write(`\nDatabase seeded successfully with rich multi-city consumer dataset:\n`);
   process.stdout.write(`- 8 Cities (Mumbai, Delhi NCR, Bengaluru, Hyderabad, Pune, Chennai, Kolkata, Ahmedabad)\n`);
   process.stdout.write(`- 10 Venues across India\n`);
   process.stdout.write(`- 12 Experiences across Movies, Concerts, Theatre, and Sports\n`);
-  process.stdout.write(`- 50+ Shows over the next 30 days with live availability badges\n`);
+  process.stdout.write(`- 60+ Shows over the next 180 days with live availability badges\n`);
   process.stdout.write(`- Promo Codes: FIRST50, BOOKNOW100, FESTIVE20\n`);
   process.stdout.write(`- Customer: customer@ticketvault.com (Referral: JANE100, Balance: ₹150)\n`);
 }

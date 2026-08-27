@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShowDto } from '@ticket-booking/shared';
+import { getSafePosterUrl } from '../../utils/poster-images';
 
 interface EventHeroBannerProps {
   featuredShow: ShowDto | null;
@@ -14,16 +15,17 @@ export const EventHeroBanner: React.FC<EventHeroBannerProps> = ({ featuredShow, 
     ? Math.min(...featuredShow.categoryPricings.map((p) => p.price))
     : 0;
 
+  const posterSrc = getSafePosterUrl(event.posterUrl, event.type, event.title);
+
   return (
     <div className="hero-spotlight-card">
       <div className="hero-backdrop-glow" />
-      {event.posterUrl && (
-        <div
-          className="hero-backdrop-img"
-          style={{ backgroundImage: `url(${event.posterUrl})` }}
-        />
-      )}
+      <div
+        className="hero-backdrop-img"
+        style={{ backgroundImage: `url("${posterSrc}")` }}
+      />
       <div className="hero-gradient-overlay" />
+
 
       <div className="hero-content">
         <div className="hero-badges-row">

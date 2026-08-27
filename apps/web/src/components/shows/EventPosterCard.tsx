@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ShowDto, ShowAvailabilityDto, EventType } from '@ticket-booking/shared';
+import { ShowDto, ShowAvailabilityDto } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
-import { FilmIcon, MusicIcon, TheatreIcon, TrophyIcon, MapPinIcon, CalendarIcon, HeartIcon } from '../common/Icons';
+import { MapPinIcon, CalendarIcon, HeartIcon } from '../common/Icons';
+import { getSafePosterUrl, getFallbackPosterForTitle } from '../../utils/poster-images';
+
 
 interface EventPosterCardProps {
   show: ShowDto;
@@ -30,6 +32,10 @@ export const EventPosterCard: React.FC<EventPosterCardProps> = ({
   const lowestPrice = show.categoryPricings && show.categoryPricings.length > 0
     ? Math.min(...show.categoryPricings.map((p) => p.price))
     : 0;
+
+  const posterSrc = imgError
+    ? getFallbackPosterForTitle(event?.title, event?.type)
+    : getSafePosterUrl(event?.posterUrl, event?.type, event?.title);
 
   const handleHeartClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -76,22 +82,8 @@ export const EventPosterCard: React.FC<EventPosterCardProps> = ({
     return null;
   };
 
-  const renderCategoryIcon = (type?: EventType) => {
-    switch (type) {
-      case EventType.MOVIE:
-        return <FilmIcon size={28} color="#FFFFFF" />;
-      case EventType.CONCERT:
-        return <MusicIcon size={28} color="#FFFFFF" />;
-      case EventType.THEATRE:
-        return <TheatreIcon size={28} color="#FFFFFF" />;
-      case EventType.SPORTS:
-        return <TrophyIcon size={28} color="#FFFFFF" />;
-      default:
-        return <FilmIcon size={28} color="#FFFFFF" />;
-    }
-  };
-
   return (
+
     <div
       className={`event-poster-card ${isPast ? 'is-past-event' : ''}`}
       onClick={() => onSelectShow(show.id)}
@@ -105,20 +97,14 @@ export const EventPosterCard: React.FC<EventPosterCardProps> = ({
       }}
     >
       <div className="poster-media-container">
-        {event?.posterUrl && !imgError ? (
-          <img
-            src={event.posterUrl}
-            alt={event.title}
-            className="poster-image"
-            onError={() => setImgError(true)}
-            loading="lazy"
-          />
-        ) : (
-          <div className={`poster-fallback-placeholder cat-bg-${event?.type.toLowerCase() || 'movie'}`}>
-            <div className="fallback-icon-frame">{renderCategoryIcon(event?.type)}</div>
-            <span className="fallback-category-title">{event?.type}</span>
-          </div>
-        )}
+        <img
+          src={posterSrc}
+          alt={event?.title || 'Event Poster'}
+          className="poster-image"
+          onError={() => setImgError(true)}
+          loading="lazy"
+        />
+
 
         <div className="poster-badges-overlay">
           <div className="poster-badge-slot">{renderBadge()}</div>

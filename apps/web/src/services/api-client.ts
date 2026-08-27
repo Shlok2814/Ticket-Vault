@@ -31,9 +31,15 @@ export function setStoredTokens(tokens: AuthTokens | null) {
   }
 }
 
+export function warmupBackend() {
+  const url = `${API_BASE_URL}/api/health`;
+  fetch(url).catch(() => {});
+}
+
 export async function apiClient<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  retries = options.method && options.method !== 'GET' ? 0 : 2
 ): Promise<ApiResponse<T>> {
   const url = `${API_BASE_URL}${endpoint}`;
   const tokens = getStoredTokens();
@@ -104,9 +110,19 @@ export async function apiClient<T>(
       }
     }
 
+    if (!response.ok && retries > 0 && (!options.method || options.method === 'GET')) {
+      await new Promise((r) => setTimeout(r, 1200));
+      return apiClient<T>(endpoint, options, retries - 1);
+    }
+
     const data: ApiResponse<T> = await response.json();
     return data;
   } catch (error) {
+    if (retries > 0 && (!options.method || options.method === 'GET')) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return apiClient<T>(endpoint, options, retries - 1);
+    }
+
     return {
       success: false,
       data: null,
@@ -116,3 +132,4 @@ export async function apiClient<T>(
     };
   }
 }
+

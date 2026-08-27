@@ -7,12 +7,13 @@ import {
   CITY_CENTROIDS,
   calculateHaversineDistanceKm
 } from '@ticket-booking/shared';
-import { apiClient, getStoredTokens } from '../../services/api-client';
+import { apiClient, getStoredTokens, warmupBackend } from '../../services/api-client';
 import { SkeletonCard } from '../common/Skeleton';
 import { HeroCarousel } from './HeroCarousel';
 import { EventPosterCard } from './EventPosterCard';
 import { HorizontalScrollRow } from '../common/HorizontalScrollRow';
 import { useUserLocation } from '../../hooks/useUserLocation';
+import { getResilientSeedShows, getResilientAvailabilityMap } from '../../services/catalog-fallback';
 import {
   SparklesIcon,
   FilmIcon,
@@ -32,8 +33,11 @@ interface ShowWithDistance extends ShowDto {
   distanceKm?: number;
 }
 
-let cachedShowsMem: ShowDto[] = [];
-let cachedAvailMem: Record<string, ShowAvailabilityDto> = {};
+const defaultResilientShows = getResilientSeedShows();
+const defaultResilientAvail = getResilientAvailabilityMap(defaultResilientShows);
+
+let cachedShowsMem: ShowDto[] = defaultResilientShows;
+let cachedAvailMem: Record<string, ShowAvailabilityDto> = defaultResilientAvail;
 
 export const ShowCatalog: React.FC<ShowCatalogProps> = ({
   onSelectEvent,
@@ -41,56 +45,61 @@ export const ShowCatalog: React.FC<ShowCatalogProps> = ({
   searchQuery = ''
 }) => {
   const [shows, setShows] = useState<ShowDto[]>(() => {
-    if (cachedShowsMem.length > 0) return cachedShowsMem;
+    if (cachedShowsMem && cachedShowsMem.length > 0) return cachedShowsMem;
     try {
       const stored = sessionStorage.getItem('tv_catalog_shows');
       if (stored) {
         const parsed = JSON.parse(stored);
-        cachedShowsMem = parsed;
-        return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cachedShowsMem = parsed;
+          return parsed;
+        }
       }
     } catch {}
-    return [];
+    return defaultResilientShows;
   });
 
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, ShowAvailabilityDto>>(() => {
-    if (Object.keys(cachedAvailMem).length > 0) return cachedAvailMem;
+    if (cachedAvailMem && Object.keys(cachedAvailMem).length > 0) return cachedAvailMem;
     try {
       const stored = sessionStorage.getItem('tv_catalog_avail');
       if (stored) {
         const parsed = JSON.parse(stored);
-        cachedAvailMem = parsed;
-        return parsed;
+        if (parsed && Object.keys(parsed).length > 0) {
+          cachedAvailMem = parsed;
+          return parsed;
+        }
       }
     } catch {}
-    return {};
+    return defaultResilientAvail;
   });
 
   const [wishlistEventIds, setWishlistEventIds] = useState<Set<string>>(new Set());
   const [filterType, setFilterType] = useState<'ALL' | EventType>('ALL');
   const [timelineFilter, setTimelineFilter] = useState<'ALL' | 'UPCOMING' | 'PAST'>('ALL');
-  const [loading, setLoading] = useState<boolean>(() => {
-    return cachedShowsMem.length === 0;
-  });
+  const [loading, setLoading] = useState<boolean>(false);
 
   const { location } = useUserLocation();
 
   const fetchCatalogData = async () => {
     try {
+      warmupBackend();
       const [showsRes, availRes] = await Promise.all([
         apiClient<ShowDto[]>('/api/shows'),
         apiClient<Record<string, ShowAvailabilityDto>>('/api/shows-availability')
       ]);
 
-      if (showsRes.success && showsRes.data) {
+      if (showsRes.success && showsRes.data && showsRes.data.length > 0) {
         const valid = showsRes.data.filter((s) => !s.isCancelled);
-        setShows(valid);
-        cachedShowsMem = valid;
-        try {
-          sessionStorage.setItem('tv_catalog_shows', JSON.stringify(valid));
-        } catch {}
+        if (valid.length > 0) {
+          setShows(valid);
+          cachedShowsMem = valid;
+          try {
+            sessionStorage.setItem('tv_catalog_shows', JSON.stringify(valid));
+          } catch {}
+        }
       }
-      if (availRes.success && availRes.data) {
+      if (availRes.success && availRes.data && Object.keys(availRes.data).length > 0) {
         setAvailabilityMap(availRes.data);
         cachedAvailMem = availRes.data;
         try {
@@ -114,6 +123,7 @@ export const ShowCatalog: React.FC<ShowCatalogProps> = ({
   useEffect(() => {
     fetchCatalogData();
   }, []);
+
 
   const handleWishlistToggle = (eventId: string, state: boolean) => {
     setWishlistEventIds((prev) => {

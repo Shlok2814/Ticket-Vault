@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookingDto } from '@ticket-booking/shared';
+import { getSafePosterUrl } from '../../utils/poster-images';
 
 interface BookingConfirmationProps {
   booking: BookingDto;
@@ -78,9 +79,12 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({ bookin
 
         <div className="ticket-main-section">
           <div className="ticket-show-overview">
-            {event?.posterUrl && (
-              <img src={event.posterUrl} alt={event.title} className="ticket-poster-img" />
-            )}
+            <img
+              src={getSafePosterUrl(event?.posterUrl, event?.type, event?.title)}
+              alt={event?.title || 'Event'}
+              className="ticket-poster-img"
+            />
+
             <div className="ticket-overview-meta">
               <span className={`hero-type-pill cat-${event?.type.toLowerCase()}`}>
                 {event?.type}
