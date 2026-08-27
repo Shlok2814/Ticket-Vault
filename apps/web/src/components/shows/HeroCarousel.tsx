@@ -257,12 +257,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ shows, onSelectShow 
                 src={currentPosterUrl}
                 alt={event?.title || 'Featured show'}
                 className="hero-3d-card-image"
+                referrerPolicy="no-referrer"
+                crossOrigin="anonymous"
                 onError={handleImageError}
               />
               <div className="hero-3d-card-gloss" />
               <div className="hero-3d-card-badge-rating">⭐ 4.9/5</div>
               <div className="hero-3d-card-badge-cta">RESERVE SEATS →</div>
             </div>
+
             <div className="hero-3d-card-glow-shadow" />
           </div>
         </div>

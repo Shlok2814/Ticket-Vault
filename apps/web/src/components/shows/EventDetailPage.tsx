@@ -238,9 +238,12 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
               src={posterSrc}
               alt={event?.title || 'Event poster'}
               className="event-main-poster"
+              referrerPolicy="no-referrer"
+              crossOrigin="anonymous"
               onError={() => setImgError(true)}
             />
           </div>
+
 
 
           <div className="event-banner-info-col">

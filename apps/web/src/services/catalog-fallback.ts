@@ -4,7 +4,8 @@ import {
   SeatCategory,
   ShowAvailabilityDto
 } from '@ticket-booking/shared';
-import { TITLE_POSTER_MAP } from '../utils/poster-images';
+import { TITLE_PHOTO_MAP } from '../utils/poster-images';
+
 
 export function getResilientSeedShows(): ShowDto[] {
   const now = Date.now();
@@ -174,9 +175,10 @@ export function getResilientSeedShows(): ShowDto[] {
     const startTimeMs = now + item.offsetDays * ONE_DAY;
     const startTime = new Date(startTimeMs).toISOString();
     const endTime = new Date(startTimeMs + item.durationMin * 60 * 1000).toISOString();
-    const posterUrl = TITLE_POSTER_MAP[item.title] || `https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&auto=format&fit=crop&q=80`;
+    const posterUrl = TITLE_PHOTO_MAP[item.title] || `https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1000&q=85`;
 
     return {
+
       id: item.id,
       eventId: item.eventId,
       venueId: `venue-${item.venueName.toLowerCase().replace(/\s+/g, '-')}`,

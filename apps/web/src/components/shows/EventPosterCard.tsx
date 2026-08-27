@@ -101,9 +101,12 @@ export const EventPosterCard: React.FC<EventPosterCardProps> = ({
           src={posterSrc}
           alt={event?.title || 'Event Poster'}
           className="poster-image"
+          referrerPolicy="no-referrer"
+          crossOrigin="anonymous"
           onError={() => setImgError(true)}
           loading="lazy"
         />
+
 
 
         <div className="poster-badges-overlay">
