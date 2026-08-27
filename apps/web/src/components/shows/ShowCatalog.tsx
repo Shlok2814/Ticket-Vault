@@ -134,15 +134,22 @@ export const ShowCatalog: React.FC<ShowCatalogProps> = ({
     });
   };
 
+  const effectiveShows = useMemo(() => {
+    if (shows && shows.length > 0) return shows;
+    return defaultResilientShows;
+  }, [shows]);
+
   const uniqueEventShows = useMemo(() => {
     const map = new Map<string, ShowDto>();
-    shows.forEach((s) => {
+    effectiveShows.forEach((s) => {
       if (!map.has(s.eventId)) {
         map.set(s.eventId, s);
       }
     });
-    return Array.from(map.values());
-  }, [shows]);
+    const list = Array.from(map.values());
+    if (list.length === 0) return defaultResilientShows;
+    return list;
+  }, [effectiveShows]);
 
   const { filteredShows, isDistanceFallback } = useMemo(() => {
     let base = uniqueEventShows;
@@ -237,25 +244,34 @@ export const ShowCatalog: React.FC<ShowCatalogProps> = ({
       }
     });
 
-    return { upcomingShows: upcoming, pastShows: past };
-  }, [filteredShows, nowTime]);
+    if (upcoming.length === 0 && past.length === 0 && !searchQuery.trim() && selectedCity === 'ALL' && filterType === 'ALL') {
+      return {
+        upcomingShows: defaultResilientShows.filter((s) => new Date(s.startTime).getTime() >= nowTime) as ShowWithDistance[],
+        pastShows: defaultResilientShows.filter((s) => new Date(s.startTime).getTime() < nowTime) as ShowWithDistance[]
+      };
+    }
 
-  const trendingShows = upcomingShows.slice(0, 5);
-  const recommendedShows = [...upcomingShows].reverse().slice(0, 5);
+    return { upcomingShows: upcoming, pastShows: past };
+  }, [filteredShows, nowTime, searchQuery, selectedCity, filterType]);
+
+  const trendingShows = (upcomingShows.length > 0 ? upcomingShows : filteredShows).slice(0, 5);
+  const recommendedShows = [...(upcomingShows.length > 0 ? upcomingShows : filteredShows)].reverse().slice(0, 5);
+  const heroShows = upcomingShows.length > 0 ? upcomingShows : (filteredShows.length > 0 ? filteredShows : defaultResilientShows);
 
   return (
     <div className="consumer-homepage">
-      {upcomingShows.length > 0 && !searchQuery && selectedCity === 'ALL' && filterType === 'ALL' && timelineFilter !== 'PAST' && (
+      {heroShows.length > 0 && !searchQuery && selectedCity === 'ALL' && filterType === 'ALL' && timelineFilter !== 'PAST' && (
         <HeroCarousel
-          shows={upcomingShows}
+          shows={heroShows}
           onSelectShow={(showId) => {
-            const found = shows.find((s) => s.id === showId);
+            const found = effectiveShows.find((s) => s.id === showId) || defaultResilientShows.find((s) => s.id === showId);
             if (found) {
               onSelectEvent(found.eventId);
             }
           }}
         />
       )}
+
 
       <div className="category-pills-bar">
         <div className="category-pills-scroll">
