@@ -211,15 +211,22 @@ export const AcidSquares: React.FC<AcidSquaresProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new Renderer({
-      webgl: 2,
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-      dpr: 1
-    });
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer({
+        webgl: 2,
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        dpr: 1
+      });
+    } catch {
+      return;
+    }
 
     const gl = renderer.gl;
+    if (!gl) return;
+
     gl.clearColor(0, 0, 0, 0);
     const canvas = gl.canvas as HTMLCanvasElement;
     canvas.style.width = '100%';
@@ -229,6 +236,7 @@ export const AcidSquares: React.FC<AcidSquaresProps> = ({
 
     const geometry = new Triangle(gl);
     const program = new Program(gl, {
+
       vertex,
       fragment,
       uniforms: {

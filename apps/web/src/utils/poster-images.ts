@@ -173,20 +173,19 @@ export const CATEGORY_POSTER_MAP: Record<string, string> = {
 
 export function getSafePosterUrl(posterUrl?: string | null, type?: EventType | string, title?: string): string {
   if (title && TITLE_POSTER_MAP[title]) {
-    // If the provided posterUrl is a valid non-empty string, we can try it,
-    // but the fallback map is always available for immediate or error fallback.
-    if (posterUrl && posterUrl.startsWith('http')) {
-      return posterUrl;
-    }
     return TITLE_POSTER_MAP[title];
   }
 
-  if (posterUrl && posterUrl.startsWith('http')) {
+  if (posterUrl && posterUrl.startsWith('data:image')) {
     return posterUrl;
   }
 
   if (type && CATEGORY_POSTER_MAP[type]) {
     return CATEGORY_POSTER_MAP[type];
+  }
+
+  if (posterUrl && posterUrl.startsWith('http') && !posterUrl.includes('unsplash.com')) {
+    return posterUrl;
   }
 
   return CATEGORY_POSTER_MAP[EventType.MOVIE];
@@ -201,3 +200,4 @@ export function getFallbackPosterForTitle(title?: string, type?: EventType | str
   }
   return CATEGORY_POSTER_MAP[EventType.MOVIE];
 }
+
