@@ -14,6 +14,7 @@ import { EventPosterCard } from './EventPosterCard';
 import { HorizontalScrollRow } from '../common/HorizontalScrollRow';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { getResilientSeedShows, getResilientAvailabilityMap } from '../../services/catalog-fallback';
+import { ensureEvergreenShows } from '../../utils/evergreen-schedule';
 import {
   SparklesIcon,
   FilmIcon,
@@ -22,6 +23,7 @@ import {
   TrophyIcon,
   MapPinIcon
 } from '../common/Icons';
+
 
 interface ShowCatalogProps {
   onSelectEvent: (eventId: string) => void;
@@ -92,13 +94,15 @@ export const ShowCatalog: React.FC<ShowCatalogProps> = ({
       if (showsRes.success && showsRes.data && showsRes.data.length > 0) {
         const valid = showsRes.data.filter((s) => !s.isCancelled);
         if (valid.length > 0) {
-          setShows(valid);
-          cachedShowsMem = valid;
+          const evergreenList = ensureEvergreenShows(valid);
+          setShows(evergreenList);
+          cachedShowsMem = evergreenList;
           try {
-            sessionStorage.setItem('tv_catalog_shows', JSON.stringify(valid));
+            sessionStorage.setItem('tv_catalog_shows', JSON.stringify(evergreenList));
           } catch {}
         }
       }
+
       if (availRes.success && availRes.data && Object.keys(availRes.data).length > 0) {
         setAvailabilityMap(availRes.data);
         cachedAvailMem = availRes.data;

@@ -5,6 +5,8 @@ import {
   ShowAvailabilityDto
 } from '@ticket-booking/shared';
 import { TITLE_PHOTO_MAP } from '../utils/poster-images';
+import { ensureEvergreenShows } from '../utils/evergreen-schedule';
+
 
 export function getResilientSeedShows(): ShowDto[] {
   const now = Date.now();
@@ -250,8 +252,9 @@ export function getResilientSeedShows(): ShowDto[] {
     }
   ];
 
-  return rawSeedData.map((item) => {
+  const mappedShows = rawSeedData.map((item) => {
     const startTimeMs = now + item.offsetDays * ONE_DAY;
+
     const startTime = new Date(startTimeMs).toISOString();
     const endTime = new Date(startTimeMs + item.durationMin * 60 * 1000).toISOString();
     const posterUrl = TITLE_PHOTO_MAP[item.title] || `https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1000&q=85`;
@@ -314,7 +317,10 @@ export function getResilientSeedShows(): ShowDto[] {
       ]
     };
   });
+
+  return ensureEvergreenShows(mappedShows);
 }
+
 
 export function getResilientAvailabilityMap(showsList?: ShowDto[]): Record<string, ShowAvailabilityDto> {
   const map: Record<string, ShowAvailabilityDto> = {};
