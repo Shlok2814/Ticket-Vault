@@ -5,6 +5,7 @@ import { ReviewModal } from '../features/ReviewModal';
 import { HorizontalScrollRow } from '../common/HorizontalScrollRow';
 import { getSafePosterUrl, getFallbackPosterForTitle } from '../../utils/poster-images';
 import { getResilientSeedShows } from '../../services/catalog-fallback';
+import { ensureEvergreenShows } from '../../utils/evergreen-schedule';
 
 interface EventDetailPageProps {
   eventId: string;
@@ -26,7 +27,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
   const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
   const [localShows, setLocalShows] = useState<ShowDto[]>(() => {
-    if (allShows.length > 0) return allShows;
+    if (allShows.length > 0) return ensureEvergreenShows(allShows);
     return getResilientSeedShows();
   });
   const [loadingEvent, setLoadingEvent] = useState<boolean>(() => !allShows.some((s) => s.eventId === eventId));
@@ -34,7 +35,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
 
   useEffect(() => {
     if (allShows.length > 0) {
-      setLocalShows(allShows);
+      setLocalShows(ensureEvergreenShows(allShows));
     }
   }, [allShows]);
 
@@ -42,10 +43,11 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
     const fetchFreshShows = async () => {
       const res = await apiClient<ShowDto[]>('/api/shows');
       if (res.success && res.data && res.data.length > 0) {
-        setLocalShows(res.data.filter((s) => !s.isCancelled));
+        setLocalShows(ensureEvergreenShows(res.data.filter((s) => !s.isCancelled)));
       }
       setLoadingEvent(false);
     };
+
 
     if (!localShows.some((s) => s.eventId === eventId)) {
       setLoadingEvent(true);

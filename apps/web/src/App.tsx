@@ -16,6 +16,7 @@ import { EventDetailPage } from './components/shows/EventDetailPage';
 import { CustomerSeatMap } from './components/seatmap/CustomerSeatMap';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { getResilientSeedShows } from './services/catalog-fallback';
+import { ensureEvergreenShows } from './utils/evergreen-schedule';
 
 const defaultResilientShows = getResilientSeedShows();
 
@@ -37,10 +38,11 @@ const DashboardContent: React.FC = () => {
     if (res.success && res.data && res.data.length > 0) {
       const valid = res.data.filter((s) => !s.isCancelled);
       if (valid.length > 0) {
-        setAllShows(valid);
+        setAllShows(ensureEvergreenShows(valid));
       }
     }
   };
+
 
   useEffect(() => {
     fetchShows();
