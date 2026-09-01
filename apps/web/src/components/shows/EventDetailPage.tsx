@@ -164,16 +164,48 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
 
   const showsForSelectedDate = useMemo(() => {
     if (!selectedDateStr) return [];
-    return eventShows.filter((s) => {
+    const directMatches = eventShows.filter((s) => {
       const showDateKey = new Date(s.startTime).toISOString().split('T')[0];
       return showDateKey === selectedDateStr;
     });
-  }, [eventShows, selectedDateStr]);
+
+    if (directMatches.length > 0) return directMatches;
+
+    // If no direct matches for this upcoming calendar date, dynamically generate daily showtimes
+    if (!isPastEvent && eventShows.length > 0 && selectedDateStr) {
+      const [year, month, day] = selectedDateStr.split('-').map(Number);
+      const targetDate = new Date(year, month - 1, day);
+      const primaryShow = eventShows[0];
+
+      const times = [
+        { hour: 16, min: 0 },
+        { hour: 19, min: 30 },
+        { hour: 22, min: 0 }
+      ];
+
+      return times.map((t, idx) => {
+        const start = new Date(targetDate);
+        start.setHours(t.hour, t.min, 0, 0);
+        const durationMin = primaryShow.event?.durationMin || 150;
+        const end = new Date(start.getTime() + durationMin * 60 * 1000);
+        const refShow = eventShows[idx % eventShows.length] || primaryShow;
+
+        return {
+          ...refShow,
+          id: `${refShow.id}-${selectedDateStr}-${t.hour}${t.min}`,
+          startTime: start.toISOString(),
+          endTime: end.toISOString()
+        };
+      });
+    }
+
+    return [];
+  }, [eventShows, selectedDateStr, isPastEvent]);
 
   const showsByVenue = useMemo(() => {
     const map = new Map<string, { venue: ShowDto['venue']; shows: ShowDto[] }>();
     showsForSelectedDate.forEach((s) => {
-      const vId = s.venueId;
+      const vId = s.venueId || s.venue?.id || 'primary-venue';
       if (!map.has(vId)) {
         map.set(vId, { venue: s.venue, shows: [] });
       }

@@ -10,6 +10,8 @@ import { ShowService } from './services/show.service.js';
 import { SeatHoldService } from './services/seat-hold.service.js';
 import { ConsumerFeaturesService } from './services/consumer-features.service.js';
 
+import { EvergreenRenewService } from './services/evergreen-renew.service.js';
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function connectPostgresWithRetry(maxAttempts = 5): Promise<boolean> {
@@ -72,6 +74,7 @@ async function bootstrap() {
 
   HoldSweeperService.start(3000);
   WaitlistSweeperService.start(3000);
+  EvergreenRenewService.start(10 * 60 * 1000);
 
   server.listen(env.PORT, () => {
     process.stdout.write(`\n========================================\n`);
@@ -82,10 +85,12 @@ async function bootstrap() {
     process.stdout.write(`Redis: ${redisConnected ? 'CONNECTED' : 'DISCONNECTED'}\n`);
     process.stdout.write(`Hold Sweeper: ACTIVE (3s interval)\n`);
     process.stdout.write(`Waitlist Sweeper: ACTIVE (3s interval)\n`);
+    process.stdout.write(`Evergreen Renewal: ACTIVE (10m interval)\n`);
     process.stdout.write(`========================================\n\n`);
   });
 
   const shutdown = async () => {
+    EvergreenRenewService.stop();
     HoldSweeperService.stop();
     WaitlistSweeperService.stop();
     server.close();

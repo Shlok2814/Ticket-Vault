@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BookingDto, BookingStatus } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
+import { getResilientBookings } from '../../services/seatmap-fallback';
 
 interface MyBookingsModalProps {
   isOpen: boolean;
@@ -22,9 +23,22 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({ isOpen, onClos
 
   const fetchBookings = async () => {
     setLoading(true);
-    const res = await apiClient<BookingDto[]>('/api/bookings/my-bookings');
-    if (res.success) {
-      setBookings(res.data);
+    const local = getResilientBookings();
+    try {
+      const res = await apiClient<BookingDto[]>('/api/bookings/my-bookings');
+      if (res.success && res.data) {
+        const merged = [...res.data];
+        local.forEach((lb) => {
+          if (!merged.some((b) => b.id === lb.id)) {
+            merged.push(lb);
+          }
+        });
+        setBookings(merged);
+      } else {
+        setBookings(local);
+      }
+    } catch {
+      setBookings(local);
     }
     setLoading(false);
   };
