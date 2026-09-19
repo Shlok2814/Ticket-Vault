@@ -7,6 +7,7 @@ interface AuthModalProps {
   onSuccess: () => void;
   title?: string;
   subtitle?: string;
+  initialTab?: 'login' | 'register';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -14,11 +15,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccess,
   title = 'Sign In to Proceed',
-  subtitle = 'Please sign in or create an account to complete your booking. Your selected seats remain safely reserved.'
+  subtitle = 'Please sign in or create an account to complete your booking. Your selected seats remain safely reserved.',
+  initialTab = 'login'
 }) => {
   const { login, register } = useAuth();
 
-  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [tab, setTab] = useState<'login' | 'register'>(initialTab);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -393,7 +393,7 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
     );
   }
 
-  if (isCheckingOut && seatMapData) {
+  if (isCheckingOut && seatMapData && user) {
     return (
       <CheckoutPage
         show={seatMapData.show}
@@ -719,20 +719,30 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
                 </div>
               )}
 
-              <button
-                className="button button-danger bottom-proceed-btn"
-                onClick={() => {
-                  if (!user) {
-                    setAuthModalOpen(true);
-                  } else {
-                    setIsCheckingOut(true);
-                  }
-                }}
-              >
-                <span>Proceed to Pay</span>
-                <span className="btn-price-tag">₹{totalPrice.toFixed(2)}</span>
-                <span>→</span>
-              </button>
+              {!user ? (
+                <button
+                  type="button"
+                  id="btn-signin-to-proceed"
+                  className="button button-danger bottom-proceed-btn"
+                  onClick={() => setAuthModalOpen(true)}
+                  title="Please sign in to proceed to payment"
+                >
+                  <span>🔒 Sign In to Proceed</span>
+                  <span className="btn-price-tag">₹{totalPrice.toFixed(2)}</span>
+                  <span>→</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  id="btn-proceed-to-pay"
+                  className="button button-danger bottom-proceed-btn"
+                  onClick={() => setIsCheckingOut(true)}
+                >
+                  <span>Proceed to Pay</span>
+                  <span className="btn-price-tag">₹{totalPrice.toFixed(2)}</span>
+                  <span>→</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
