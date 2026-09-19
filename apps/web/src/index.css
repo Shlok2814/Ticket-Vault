@@ -4715,3 +4715,87 @@ body {
   line-height: 1.5;
   margin: 0 0 0.5rem 0;
 }
+
+/* --- Skeleton & Loading State Animations --- */
+@keyframes shimmerPulse {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-line {
+  height: 14px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0.05) 75%);
+  background-size: 200% 100%;
+  animation: shimmerPulse 1.8s infinite linear;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-seatmap-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 800px;
+  margin: 1.5rem auto;
+  padding: 1.5rem;
+}
+
+.skeleton-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 320px;
+}
+
+.skeleton-title {
+  width: 70%;
+  height: 20px;
+}
+
+.skeleton-subtitle {
+  width: 45%;
+  height: 14px;
+}
+
+.skeleton-canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  width: 100%;
+}
+
+.skeleton-stage {
+  width: 80%;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, rgba(228, 41, 42, 0.2) 25%, rgba(228, 41, 42, 0.5) 50%, rgba(228, 41, 42, 0.2) 75%);
+  background-size: 200% 100%;
+  animation: shimmerPulse 2s infinite ease-in-out;
+}
+
+.skeleton-grid-pattern {
+  display: grid;
+  grid-template-columns: repeat(12, 32px);
+  gap: 8px;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.skeleton-seat-node {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: shimmerPulse 1.6s infinite ease-in-out;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+

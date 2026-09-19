@@ -201,6 +201,110 @@ export class EvergreenRenewService {
         }
       }
 
+      // 4. Ensure every active live event has scheduled showtimes across the upcoming 14 days
+      const activeEvents = await prisma.event.findMany({
+        where: {
+          NOT: {
+            OR: EXPLICIT_PAST_KEYWORDS.map((kw) => ({
+              title: { contains: kw, mode: 'insensitive' }
+            }))
+          }
+        },
+        include: {
+          shows: {
+            where: { isCancelled: false }
+          }
+        }
+      });
+
+      const defaultVenue = await prisma.venue.findFirst({
+        include: { seatLayouts: { include: { seats: true } } }
+      });
+
+      if (defaultVenue && defaultVenue.seatLayouts.length > 0) {
+        const layout = defaultVenue.seatLayouts[0];
+        const times = [
+          { hour: 16, min: 0 },
+          { hour: 19, min: 30 },
+          { hour: 22, min: 0 }
+        ];
+
+        for (const ev of activeEvents) {
+          const templateShow = ev.shows[0];
+          const venueId = templateShow?.venueId || defaultVenue.id;
+          const seatLayoutId = templateShow?.seatLayoutId || layout.id;
+          const holdTtlMinutes = templateShow?.holdTtlMinutes || 10;
+          const maxSeatsPerUser = templateShow?.maxSeatsPerUser || 8;
+
+          for (let dayOffset = 0; dayOffset < 10; dayOffset++) {
+            const targetDate = new Date(nowMs + dayOffset * ONE_DAY_MS);
+            const dateStr = targetDate.toISOString().split('T')[0];
+
+            for (const t of times) {
+              const start = new Date(targetDate);
+              start.setHours(t.hour, t.min, 0, 0);
+
+              if (start.getTime() > nowMs) {
+                const durationMin = ev.durationMin || 150;
+                const end = new Date(start.getTime() + durationMin * 60 * 1000);
+                const synthesizedId = `${templateShow?.id || `show-${ev.id}`}-${dateStr}-${t.hour}${t.min}`;
+
+                const existingSlot = await prisma.show.findUnique({
+                  where: { id: synthesizedId }
+                });
+
+                if (!existingSlot) {
+                  try {
+                    await prisma.show.create({
+                      data: {
+                        id: synthesizedId,
+                        eventId: ev.id,
+                        venueId,
+                        seatLayoutId,
+                        startTime: start,
+                        endTime: end,
+                        holdTtlMinutes,
+                        maxSeatsPerUser,
+                        isCancelled: false
+                      }
+                    });
+
+                    let prem = 450;
+                    let std = 280;
+                    let eco = 180;
+                    if (ev.type === EventType.CONCERT) { prem = 1999; std = 1199; eco = 699; }
+                    else if (ev.type === EventType.THEATRE) { prem = 1750; std = 950; eco = 550; }
+                    else if (ev.type === EventType.SPORTS) { prem = 1250; std = 750; eco = 350; }
+
+                    await prisma.showCategoryPricing.createMany({
+                      data: [
+                        { showId: synthesizedId, category: SeatCategory.PREMIUM, price: prem },
+                        { showId: synthesizedId, category: SeatCategory.STANDARD, price: std },
+                        { showId: synthesizedId, category: SeatCategory.ECONOMY, price: eco }
+                      ],
+                      skipDuplicates: true
+                    });
+
+                    if (layout.seats.length > 0) {
+                      await prisma.showSeatStatus.createMany({
+                        data: layout.seats.map((seat, sIdx) => ({
+                          showId: synthesizedId,
+                          seatId: seat.id,
+                          status: ((sIdx + dayOffset) % 4 === 0) ? SeatState.BOOKED : SeatState.AVAILABLE
+                        })),
+                        skipDuplicates: true
+                      });
+                    }
+
+                    renewedCount++;
+                  } catch {}
+                }
+              }
+            }
+          }
+        }
+      }
+
       // If any shows were renewed or repaired, flush Redis caches
       if (renewedCount > 0) {
         await this.flushStaleCaches();

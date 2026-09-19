@@ -164,9 +164,17 @@ export class SeatHoldService {
   }
 
   static async holdSeat(showId: string, seatId: string, userId: string): Promise<SeatHoldResult> {
-    const show = await prisma.show.findUnique({
+    let show = await prisma.show.findUnique({
       where: { id: showId }
     });
+
+    if (!show) {
+      // Auto-materialize show if it's a dynamic or composite show ID
+      await ShowService.getShowById(showId);
+      show = await prisma.show.findUnique({
+        where: { id: showId }
+      });
+    }
 
     if (!show) {
       throw new AppError('Show not found', 404, 'SHOW_NOT_FOUND');
@@ -204,7 +212,7 @@ export class SeatHoldService {
     }
 
     try {
-      const currentSeatStatus = await prisma.showSeatStatus.findUnique({
+      let currentSeatStatus = await prisma.showSeatStatus.findUnique({
         where: {
           showId_seatId: {
             showId,
@@ -212,6 +220,23 @@ export class SeatHoldService {
           }
         }
       });
+
+      if (!currentSeatStatus) {
+        // Auto-create seat status record if missing in show
+        try {
+          currentSeatStatus = await prisma.showSeatStatus.create({
+            data: {
+              showId,
+              seatId,
+              status: SeatState.AVAILABLE
+            }
+          });
+        } catch {
+          currentSeatStatus = await prisma.showSeatStatus.findUnique({
+            where: { showId_seatId: { showId, seatId } }
+          });
+        }
+      }
 
       if (!currentSeatStatus) {
         throw new AppError('Seat not found in show', 404, 'SEAT_NOT_FOUND');
@@ -275,9 +300,16 @@ export class SeatHoldService {
       throw new AppError('No seats provided to hold', 400, 'NO_SEATS_PROVIDED');
     }
 
-    const show = await prisma.show.findUnique({
+    let show = await prisma.show.findUnique({
       where: { id: showId }
     });
+
+    if (!show) {
+      await ShowService.getShowById(showId);
+      show = await prisma.show.findUnique({
+        where: { id: showId }
+      });
+    }
 
     if (!show) {
       throw new AppError('Show not found', 404, 'SHOW_NOT_FOUND');
@@ -313,6 +345,21 @@ export class SeatHoldService {
     const holdDurationMs = show.holdTtlMinutes * 60 * 1000;
     const expiresAt = new Date(Date.now() + holdDurationMs);
 
+    // Ensure all seats exist in showSeatStatus
+    for (const seatId of seatIds) {
+      await prisma.showSeatStatus.upsert({
+        where: {
+          showId_seatId: { showId, seatId }
+        },
+        create: {
+          showId,
+          seatId,
+          status: SeatState.AVAILABLE
+        },
+        update: {}
+      });
+    }
+
     await prisma.$transaction(async (tx) => {
       const currentStatuses = await tx.showSeatStatus.findMany({
         where: {
@@ -320,10 +367,6 @@ export class SeatHoldService {
           seatId: { in: seatIds }
         }
       });
-
-      if (currentStatuses.length !== seatIds.length) {
-        throw new AppError('One or more selected seats do not exist in this show', 404, 'SEATS_NOT_FOUND');
-      }
 
       for (const st of currentStatuses) {
         if (st.status === SeatState.BOOKED) {

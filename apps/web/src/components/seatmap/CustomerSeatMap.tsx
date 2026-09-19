@@ -67,7 +67,6 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
   const [userHoldExpiresAt, setUserHoldExpiresAt] = useState<string | null>(() => {
     return seatMapData?.userHoldExpiresAt || null;
   });
-  const [loading, setLoading] = useState<boolean>(false);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ type: 'error' | 'success' | 'warning'; text: string } | null>(null);
   const [zoom, setZoom] = useState<number>(1);
@@ -95,30 +94,38 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
   };
 
   const fetchSeatMap = async () => {
-    const res = await apiClient<ShowSeatMapDto>(`/api/shows/${showId}/seatmap`);
-    if (res.success && res.data && res.data.seats && res.data.seats.length > 0 && res.data.show) {
-      seatmapCache.set(showId, res.data);
-      try {
-        sessionStorage.setItem(`ticketvault_seatmap_${showId}`, JSON.stringify(res.data));
-      } catch {}
-      setSeatMapData(res.data);
-      setSeats(res.data.seats);
-      setUserHoldExpiresAt(res.data.userHoldExpiresAt || null);
-    } else {
+    try {
+      const res = await apiClient<ShowSeatMapDto>(`/api/shows/${showId}/seatmap`);
+      if (res.success && res.data && res.data.seats && res.data.seats.length > 0 && res.data.show) {
+        seatmapCache.set(showId, res.data);
+        try {
+          sessionStorage.setItem(`ticketvault_seatmap_${showId}`, JSON.stringify(res.data));
+        } catch {}
+        setSeatMapData(res.data);
+        setSeats(res.data.seats);
+        setUserHoldExpiresAt(res.data.userHoldExpiresAt || null);
+      } else {
+        const fallback = getResilientSeatMap(showId, user?.id);
+        setSeatMapData(fallback);
+        setSeats(fallback.seats);
+        setUserHoldExpiresAt(fallback.userHoldExpiresAt || null);
+      }
+    } catch {
       const fallback = getResilientSeatMap(showId, user?.id);
       setSeatMapData(fallback);
       setSeats(fallback.seats);
       setUserHoldExpiresAt(fallback.userHoldExpiresAt || null);
     }
-    setLoading(false);
   };
 
   const fetchUserWaitlists = async () => {
     if (!user) return;
-    const res = await apiClient<WaitlistEntryDto[]>('/api/waitlist/my-entries');
-    if (res.success && res.data) {
-      setMyWaitlists(res.data.filter((w) => w.showId === showId));
-    }
+    try {
+      const res = await apiClient<WaitlistEntryDto[]>('/api/waitlist/my-entries');
+      if (res.success && res.data) {
+        setMyWaitlists(res.data.filter((w) => w.showId === showId));
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -127,7 +134,6 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
     setSeats(initialMap.seats);
     setUserHoldExpiresAt(initialMap.userHoldExpiresAt || null);
 
-    setLoading(true);
     fetchSeatMap();
     fetchUserWaitlists();
 
@@ -420,12 +426,12 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
   const finalEconomySeats = economySeats.length > 0 ? economySeats : displayedSeats.filter((s: ShowLiveSeatDto) => s.gridRow >= 8);
   const finalStandardSeats = standardSeats.length > 0 ? standardSeats : displayedSeats.filter((s: ShowLiveSeatDto) => s.gridRow > 2 && s.gridRow < 8);
 
-  const getPriceForCat = (cat: SeatCategory) => {
+  const getPriceForCat = (cat: SeatCategory | string) => {
     const targetCat = getCatUpper(cat);
     const p = seatMapData?.show?.categoryPricings?.find((cp) => getCatUpper(cp.category) === targetCat);
-    if (p && typeof p.price === 'number' && !isNaN(p.price)) return `₹${p.price.toFixed(2)}`;
+    if (p && typeof p.price === 'number' && !isNaN(p.price) && p.price > 0) return `₹${p.price.toFixed(2)}`;
     const foundInSeats = effectiveSeats.find((s: ShowLiveSeatDto) => getCatUpper(s.category) === targetCat);
-    if (foundInSeats && typeof foundInSeats.price === 'number' && !isNaN(foundInSeats.price)) {
+    if (foundInSeats && typeof foundInSeats.price === 'number' && !isNaN(foundInSeats.price) && foundInSeats.price > 0) {
       return `₹${foundInSeats.price.toFixed(2)}`;
     }
     if (targetCat === 'PREMIUM') return '₹450.00';
@@ -454,24 +460,24 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
           ← Back to Showtimes
         </button>
 
-        {seatMapData?.show && (
-          <div className="seatmap-show-summary">
-            <h2 className="seatmap-title">{seatMapData.show.event?.title || 'Live Spectacle Experience'}</h2>
-            <p className="seatmap-meta">
-              📍 {seatMapData.show.venue?.name || 'Grand Horizon Arena'} •{' '}
-              {new Date(seatMapData.show.startTime || Date.now()).toLocaleDateString([], {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric'
-              })}{' '}
-              at{' '}
-              {new Date(seatMapData.show.startTime || Date.now()).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit'
-              })}
-            </p>
-          </div>
-        )}
+        <div className="seatmap-show-summary">
+          <h2 className="seatmap-title">
+            {seatMapData?.show?.event?.title || 'Live Spectacle Experience'}
+          </h2>
+          <p className="seatmap-meta">
+            📍 {seatMapData?.show?.venue?.name || 'Grand Horizon Arena'} •{' '}
+            {new Date(seatMapData?.show?.startTime || Date.now()).toLocaleDateString([], {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric'
+            })}{' '}
+            at{' '}
+            {new Date(seatMapData?.show?.startTime || Date.now()).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+          </p>
+        </div>
 
         <label className="accessible-toggle-label">
           <input
@@ -524,10 +530,10 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
         />
       ))}
 
-      {!loading && seats.length > 0 && (
+      {effectiveSeats.length > 0 && (
         <BestSeatsFinder
           showId={showId}
-          seats={seats}
+          seats={effectiveSeats}
           onHighlightSeats={(ids) => setHighlightedSeatIds(ids)}
           onBatchHoldSuccess={handleBatchHoldSuccess}
           onError={(err) => showToast(err, 'error')}
@@ -557,7 +563,7 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
             <span className="screen-arc-text">ALL EYES THIS WAY • CINEMA SCREEN</span>
           </div>
 
-          {loading || effectiveSeats.length === 0 ? (
+          {effectiveSeats.length === 0 ? (
             <SkeletonSeatMap />
           ) : displayedSeats.length === 0 ? (
             <div className="seatmap-empty-filter-state card">

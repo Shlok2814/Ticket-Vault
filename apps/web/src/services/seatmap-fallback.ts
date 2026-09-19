@@ -56,9 +56,60 @@ export function resilientReleaseSeat(showId: string, seatId: string): { success:
 
 export function getResilientSeatMap(showId: string, _currentUserId?: string): ShowSeatMapDto {
   const allShows = ensureEvergreenShows(getResilientSeedShows());
-  let targetShow = allShows.find((s) => s.id === showId || (showId && showId.startsWith(s.id)));
+  
+  // Try exact match or base show prefix match
+  let targetShow = allShows.find((s) => s.id === showId);
+  
+  let targetStartTime: string | undefined;
+  let targetEndTime: string | undefined;
+
+  const dateMatch = showId ? showId.match(/^(.*?)-(\d{4}-\d{2}-\d{2})-(\d{1,4})$/) : null;
+  if (!targetShow && dateMatch) {
+    const [, baseId, dateStr, timeDigits] = dateMatch;
+    targetShow = allShows.find((s) => s.id === baseId || s.id.startsWith(baseId) || s.eventId === baseId || s.eventId.startsWith(baseId));
+
+    if (targetShow) {
+      const [year, month, day] = dateStr.split('-').map(Number);
+      let hour = 19;
+      let minute = 30;
+      if (timeDigits.length === 3 || timeDigits.length === 4) {
+        hour = parseInt(timeDigits.slice(0, 2), 10);
+        minute = parseInt(timeDigits.slice(2), 10);
+      } else if (timeDigits.length <= 2) {
+        hour = parseInt(timeDigits, 10);
+        minute = 0;
+      }
+      const slotStart = new Date(year, month - 1, day, hour, minute, 0, 0);
+      const durationMin = targetShow.event?.durationMin || 150;
+      const slotEnd = new Date(slotStart.getTime() + durationMin * 60 * 1000);
+      targetStartTime = slotStart.toISOString();
+      targetEndTime = slotEnd.toISOString();
+    }
+  }
 
   if (!targetShow) {
+    targetShow = allShows.find((s) => showId && (showId.startsWith(s.id) || showId.includes(s.id)));
+  }
+
+  if (!targetShow && allShows.length > 0) {
+    targetShow = allShows[0];
+  }
+
+  if (targetShow) {
+    targetShow = {
+      ...targetShow,
+      id: showId,
+      startTime: targetStartTime || targetShow.startTime,
+      endTime: targetEndTime || targetShow.endTime,
+      categoryPricings: (targetShow.categoryPricings && targetShow.categoryPricings.length > 0)
+        ? targetShow.categoryPricings.map((p) => ({ ...p, showId }))
+        : [
+            { id: `pr-${showId}-prem`, showId, category: SeatCategory.PREMIUM, price: 450 },
+            { id: `pr-${showId}-std`, showId, category: SeatCategory.STANDARD, price: 280 },
+            { id: `pr-${showId}-eco`, showId, category: SeatCategory.ECONOMY, price: 180 }
+          ]
+    };
+  } else {
     targetShow = {
       id: showId,
       eventId: `event-${showId}`,
@@ -103,17 +154,10 @@ export function getResilientSeatMap(showId: string, _currentUserId?: string): Sh
     };
   }
 
-  if (!targetShow.categoryPricings || targetShow.categoryPricings.length === 0) {
-    targetShow.categoryPricings = [
-      { id: `pr-${showId}-prem`, showId, category: SeatCategory.PREMIUM, price: 450 },
-      { id: `pr-${showId}-std`, showId, category: SeatCategory.STANDARD, price: 280 },
-      { id: `pr-${showId}-eco`, showId, category: SeatCategory.ECONOMY, price: 180 }
-    ];
-  }
-
-  const premPrice = targetShow.categoryPricings.find((p) => String(p.category).toUpperCase() === 'PREMIUM')?.price ?? 450;
-  const stdPrice = targetShow.categoryPricings.find((p) => String(p.category).toUpperCase() === 'STANDARD')?.price ?? 280;
-  const ecoPrice = targetShow.categoryPricings.find((p) => String(p.category).toUpperCase() === 'ECONOMY')?.price ?? 180;
+  const categoryPricings = targetShow.categoryPricings || [];
+  const premPrice = categoryPricings.find((p) => String(p.category).toUpperCase() === 'PREMIUM')?.price ?? 450;
+  const stdPrice = categoryPricings.find((p) => String(p.category).toUpperCase() === 'STANDARD')?.price ?? 280;
+  const ecoPrice = categoryPricings.find((p) => String(p.category).toUpperCase() === 'ECONOMY')?.price ?? 180;
 
   const rowLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
   const storedHolds = getStoredHeldSeats().filter((h) => h.showId === showId);
