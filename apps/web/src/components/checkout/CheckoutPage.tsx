@@ -8,8 +8,10 @@ import {
   BookingStatus
 } from '@ticket-booking/shared';
 import { apiClient } from '../../services/api-client';
+import { useAuth } from '../../context/AuthContext';
 import { getSafePosterUrl } from '../../utils/poster-images';
 import { saveResilientBooking } from '../../services/seatmap-fallback';
+import { AuthModal } from '../auth/AuthModal';
 
 interface CheckoutPageProps {
   show: ShowDto;
@@ -26,6 +28,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onCancel,
   onDone
 }) => {
+  const { user } = useAuth();
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'upi' | 'card' | 'netbanking'>('upi');
@@ -120,6 +124,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   };
 
   const handleConfirmOrder = async () => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
 
@@ -426,6 +435,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           🔒 256-bit SSL Encrypted • Itemized transparent breakdown with instant ticket delivery
         </p>
       </div>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => {
+          setAuthModalOpen(false);
+          handleConfirmOrder();
+        }}
+        title="Sign In to Complete Payment"
+        subtitle="Please sign in or create an account to finalize your booking."
+      />
     </div>
   );
 };

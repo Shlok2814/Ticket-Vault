@@ -22,6 +22,7 @@ import { JoinWaitlistModal } from '../waitlist/JoinWaitlistModal';
 import { WaitlistStatusCard } from '../waitlist/WaitlistStatusCard';
 import { BestSeatsFinder } from './BestSeatsFinder';
 import { SkeletonSeatMap } from '../common/Skeleton';
+import { AuthModal } from '../auth/AuthModal';
 import {
   getResilientSeatMap,
   resilientHoldSeat,
@@ -79,6 +80,7 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number>(0);
 
   const [waitlistModalOpen, setWaitlistModalOpen] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [targetWaitlistCategory, setTargetWaitlistCategory] = useState<SeatCategory>(SeatCategory.STANDARD);
   const [myWaitlists, setMyWaitlists] = useState<WaitlistEntryDto[]>([]);
 
@@ -719,7 +721,13 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
 
               <button
                 className="button button-danger bottom-proceed-btn"
-                onClick={() => setIsCheckingOut(true)}
+                onClick={() => {
+                  if (!user) {
+                    setAuthModalOpen(true);
+                  } else {
+                    setIsCheckingOut(true);
+                  }
+                }}
               >
                 <span>Proceed to Pay</span>
                 <span className="btn-price-tag">₹{totalPrice.toFixed(2)}</span>
@@ -729,6 +737,17 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
           </div>
         </div>
       )}
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => {
+          setAuthModalOpen(false);
+          setIsCheckingOut(true);
+        }}
+        title="Sign In to Complete Booking"
+        subtitle="Please sign in or create an account to proceed to payment. Your selected seats will remain safely reserved."
+      />
 
       {seatMapData && (
         <JoinWaitlistModal
