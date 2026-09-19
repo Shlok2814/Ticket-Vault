@@ -746,8 +746,9 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
   );
 
   function renderSeatNode(seat: ShowLiveSeatDto) {
-    const categoryClass = seat.category.toLowerCase();
-    let statusClass = `cat-${categoryClass}`;
+    if (!seat) return null;
+    const cat = String(seat.category || 'STANDARD').toLowerCase();
+    let statusClass = `cat-${cat}`;
 
     if (seat.status === CustomerSeatStatus.HELD_BY_YOU) {
       statusClass = 'is-held-by-you';
@@ -764,7 +765,11 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
     const isHeldByYou = seat.status === CustomerSeatStatus.HELD_BY_YOU;
     const isAvailable = seat.status === CustomerSeatStatus.AVAILABLE;
     const accessibilityText = seat.isAccessible ? 'Wheelchair Accessible' : '';
-    const ariaLabel = `Row ${seat.rowLabel}, Seat ${seat.seatNumber}, ${seat.category} Tier, ₹${seat.price.toFixed(2)}, ${accessibilityText}, ${seat.status.replace(/_/g, ' ')}. ${isAvailable ? 'Press Enter to select' : isHeldByYou ? 'Press Enter to release' : 'Unavailable'}`;
+    const priceNum = typeof seat.price === 'number' && !isNaN(seat.price) ? seat.price : 280;
+    const statusText = String(seat.status || 'AVAILABLE').replace(/_/g, ' ');
+    const rowStr = seat.rowLabel || 'A';
+    const numStr = seat.seatNumber || 1;
+    const ariaLabel = `Row ${rowStr}, Seat ${numStr}, ${seat.category || 'Standard'} Tier, ₹${priceNum.toFixed(2)}, ${accessibilityText}, ${statusText}. ${isAvailable ? 'Press Enter to select' : isHeldByYou ? 'Press Enter to release' : 'Unavailable'}`;
 
     return (
       <button
@@ -782,7 +787,7 @@ export const CustomerSeatMap: React.FC<CustomerSeatMapProps> = ({ showId, onBack
         disabled={seat.status === CustomerSeatStatus.BOOKED || seat.status === CustomerSeatStatus.HELD_BY_OTHER}
       >
         <span className="seat-label" aria-hidden="true">
-          {seat.rowLabel}{seat.seatNumber}
+          {rowStr}{numStr}
         </span>
         {seat.isAccessible && <span className="accessible-marker" aria-hidden="true">♿</span>}
       </button>
