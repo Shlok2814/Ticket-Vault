@@ -9,7 +9,7 @@ A production-grade, high-throughput entertainment seat reservation platform feat
 
 ---
 
-## 🌐 Live Production Deployments
+## 🌐 Live Production Deployments—
 
 - 🖥️ **Live Web Application (Frontend)**: [https://ticket-vault-web-swart.vercel.app](https://ticket-vault-web-swart.vercel.app)
 
